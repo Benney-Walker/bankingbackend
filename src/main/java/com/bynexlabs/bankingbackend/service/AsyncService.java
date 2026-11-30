@@ -96,7 +96,7 @@ public class AsyncService {
      */
     public void processKycVerification(KycVerificationEvent kycEvent) {
         UUID recordId = kycEvent.getKycRecordId();
-        Optional<KycService.VerificationTask> task = kycService.startAutomatedVerification(recordId);
+        Optional<KycVerificationTask> task = kycService.startAutomatedVerification(recordId);
         if (task.isEmpty()) {
             return;
         }

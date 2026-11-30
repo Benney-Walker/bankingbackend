@@ -25,32 +25,11 @@ public final class KycUploadRules {
     private static final byte[] JPEG_SIGNATURE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
     private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 
-    public enum ImageType {
-        JPEG("image/jpeg", ".jpg"),
-        PNG("image/png", ".png");
-
-        private final String contentType;
-        private final String extension;
-
-        ImageType(String contentType, String extension) {
-            this.contentType = contentType;
-            this.extension = extension;
-        }
-
-        public String contentType() {
-            return contentType;
-        }
-
-        public String extension() {
-            return extension;
-        }
-    }
-
     private KycUploadRules() {
     }
 
     /** @return the detected image type; throws 400/413 if the file breaks the rules. */
-    public static ImageType validate(MultipartFile file) {
+    public static KycImageType validate(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("The KYC document file is empty");
         }
@@ -60,10 +39,10 @@ public final class KycUploadRules {
 
         byte[] header = readHeader(file);
         if (startsWith(header, PNG_SIGNATURE)) {
-            return ImageType.PNG;
+            return KycImageType.PNG;
         }
         if (startsWith(header, JPEG_SIGNATURE)) {
-            return ImageType.JPEG;
+            return KycImageType.JPEG;
         }
         throw new BadRequestException("The KYC document must be a JPEG or PNG image");
     }

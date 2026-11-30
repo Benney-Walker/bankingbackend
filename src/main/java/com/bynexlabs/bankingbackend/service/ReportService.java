@@ -53,18 +53,14 @@ public class ReportService {
     /** Replaceable in tests. */
     Clock clock = Clock.system(ZoneId.of("Africa/Accra"));
 
-    /** Which branch a report covers: null branch means every branch (administrators only). */
-    record Scope(UUID branchId, String branchName) {
-    }
-
-    Scope scope(Staff viewer, boolean viewerIsAdmin, UUID requestedBranchId) {
+    ReportScope scope(Staff viewer, boolean viewerIsAdmin, UUID requestedBranchId) {
         if (viewerIsAdmin) {
             if (requestedBranchId == null) {
-                return new Scope(null, "All branches");
+                return new ReportScope(null, "All branches");
             }
             Branch branch = branchRepo.findById(requestedBranchId)
                     .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
-            return new Scope(branch.getId(), branch.getName());
+            return new ReportScope(branch.getId(), branch.getName());
         }
         Branch own = viewer.getBranch();
         if (own == null) {
@@ -73,13 +69,13 @@ public class ReportService {
         if (requestedBranchId != null && !requestedBranchId.equals(own.getId())) {
             throw new ForbiddenException("Agents can only see their own branch's reports");
         }
-        return new Scope(own.getId(), own.getName());
+        return new ReportScope(own.getId(), own.getName());
     }
 
     @Transactional(readOnly = true)
     public TransactionReport transactions(LocalDate from, LocalDate to, UUID branchId, Staff viewer, boolean viewerIsAdmin) {
         requireRange(from, to);
-        Scope scope = scope(viewer, viewerIsAdmin, branchId);
+        ReportScope scope = scope(viewer, viewerIsAdmin, branchId);
         String sql = """
                 select to_char(t.created_at, 'YYYY-MM-DD'), cast(coalesce(m.branch, s.branch) as text), b.name,
                        t.transaction_type, count(*), coalesce(sum(t.amount), 0), coalesce(sum(t.fee_amount), 0)
@@ -121,7 +117,7 @@ public class ReportService {
     public CollectorCollectionsReport collectorCollections(LocalDate from, LocalDate to, UUID branchId, Staff viewer,
                                                            boolean viewerIsAdmin) {
         requireRange(from, to);
-        Scope scope = scope(viewer, viewerIsAdmin, branchId);
+        ReportScope scope = scope(viewer, viewerIsAdmin, branchId);
         String daySql = """
                 select to_char(t.created_at, 'YYYY-MM-DD'), s.staff_id, s.first_name || ' ' || s.last_name, b.name,
                        count(*) filter (where t.status = 'COMPLETED'),
@@ -181,7 +177,7 @@ public class ReportService {
 
     @Transactional(readOnly = true)
     public LoanPortfolioReport loanPortfolio(UUID branchId, Staff viewer, boolean viewerIsAdmin) {
-        Scope scope = scope(viewer, viewerIsAdmin, branchId);
+        ReportScope scope = scope(viewer, viewerIsAdmin, branchId);
         String sql = """
                 select cast(l.id as text), cast(m.id as text), m.first_name || ' ' || m.last_name, b.name, p.name,
                        to_char(l.disbursement_date, 'YYYY-MM-DD'), l.principal_amount, l.principal_amount + l.total_interest,
@@ -232,7 +228,7 @@ public class ReportService {
                 loans.size(), overdueLoans, lent, outstanding, overdue);
     }
 
-    private List<Object[]> rows(String sql, LocalDate from, LocalDate to, Scope scope) {
+    private List<Object[]> rows(String sql, LocalDate from, LocalDate to, ReportScope scope) {
         Query query = entityManager.createNativeQuery(sql)
                 .setParameter("from", from.atStartOfDay())
                 .setParameter("to", to.plusDays(1).atStartOfDay());

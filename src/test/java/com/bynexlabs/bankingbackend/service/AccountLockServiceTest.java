@@ -64,7 +64,7 @@ class AccountLockServiceTest {
         when(memberAccountRepo.lockById(LOW)).thenReturn(Optional.of(shares));
         when(memberAccountRepo.lockById(HIGH)).thenReturn(Optional.of(savings));
 
-        AccountLockService.AccountWithShares locked = accountLockService.lockWithSharesAccount("1000000002");
+        AccountWithShares locked = accountLockService.lockWithSharesAccount("1000000002");
 
         assertThat(locked.account()).isSameAs(savings);
         assertThat(locked.sharesAccount()).isSameAs(shares);
@@ -82,7 +82,7 @@ class AccountLockServiceTest {
         when(memberAccountRepo.findIdsByMemberIdAndType(memberId, AccountType.SHARES)).thenReturn(List.of(LOW));
         when(memberAccountRepo.lockById(LOW)).thenReturn(Optional.of(shares));
 
-        AccountLockService.AccountWithShares locked = accountLockService.lockWithSharesAccount("1000000001");
+        AccountWithShares locked = accountLockService.lockWithSharesAccount("1000000001");
 
         assertThat(locked.account()).isSameAs(shares);
         assertThat(locked.sharesAccount()).isSameAs(shares);

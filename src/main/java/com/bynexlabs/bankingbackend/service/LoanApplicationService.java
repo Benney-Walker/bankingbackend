@@ -11,6 +11,7 @@ import com.bynexlabs.bankingbackend.Repository.MemberAccountRepo;
 import com.bynexlabs.bankingbackend.Repository.MemberRepository;
 import com.bynexlabs.bankingbackend.Utility.LoanRules;
 import com.bynexlabs.bankingbackend.Utility.MoneyRules;
+import com.bynexlabs.bankingbackend.Utility.PlannedInstallment;
 import com.bynexlabs.bankingbackend.enums.AccountStatus;
 import com.bynexlabs.bankingbackend.enums.AccountType;
 import com.bynexlabs.bankingbackend.enums.AmountPart;
@@ -36,7 +37,6 @@ import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.models.Transaction;
-import com.bynexlabs.bankingbackend.service.PostingService.Posting;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
@@ -211,7 +211,7 @@ public class LoanApplicationService {
                 .with(AmountPart.REMAINDER, paidIn)
                 .with(AmountPart.FEE, fee), now);
 
-        List<LoanRules.Installment> plan = LoanRules.schedule(amount, interest, months, today);
+        List<PlannedInstallment> plan = LoanRules.schedule(amount, interest, months, today);
         LoanAccount loan;
         try {
             loan = loanAccountRepo.saveAndFlush(LoanAccount.builder()

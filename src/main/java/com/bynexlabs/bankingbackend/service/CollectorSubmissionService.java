@@ -244,7 +244,7 @@ public class CollectorSubmissionService {
                     .createdAt(now)
                     .postedAt(now)
                     .build());
-            postingService.post(handover, PostingService.Posting.of(PostingEvent.COLLECTOR_HANDOVER, null, null)
+            postingService.post(handover, Posting.of(PostingEvent.COLLECTOR_HANDOVER, null, null)
                     .with(AmountPart.PRINCIPAL, counted)
                     .with(AmountPart.SETTLED, counted.subtract(overage))
                     .with(AmountPart.OVERAGE, overage), now);

@@ -132,7 +132,7 @@ public class AuthService {
     // SessionService checks the token, that the staff member is still active, and that they may
     // refresh on this endpoint, then swaps the token.
     private TokenResponse refresh(RefreshRequest refreshRequest, Predicate<List<Roles>> allowed) {
-        SessionService.Rotation rotation = sessionService.rotate(refreshRequest.getRefreshToken(), allowed,
+        SessionRotation rotation = sessionService.rotate(refreshRequest.getRefreshToken(), allowed,
                 refreshRequest.getDeviceId());
         List<String> roles = rotation.roles().stream().map(Enum::name).toList();
         return new TokenResponse(jwtUtility.generateAccessToken(rotation.staffId(), roles), rotation.refreshToken());

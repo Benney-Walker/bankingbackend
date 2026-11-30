@@ -1,6 +1,7 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.ledger.TrialBalanceResponse;
+import com.bynexlabs.bankingbackend.Repository.AccountTotals;
 import com.bynexlabs.bankingbackend.Repository.JournalEntryRepo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,6 +13,8 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -23,14 +26,15 @@ class LedgerServiceTest {
     @InjectMocks
     private LedgerService ledgerService;
 
-    private static JournalEntryRepo.AccountTotals totals(String code, String category, String debits, String credits) {
-        return new JournalEntryRepo.AccountTotals() {
-            public String getAccountCode() { return code; }
-            public String getName() { return code; }
-            public String getCategory() { return category; }
-            public BigDecimal getTotalDebits() { return new BigDecimal(debits); }
-            public BigDecimal getTotalCredits() { return new BigDecimal(credits); }
-        };
+    // A Mockito stand-in for the projection (one class per file: no anonymous classes).
+    private static AccountTotals totals(String code, String category, String debits, String credits) {
+        AccountTotals totals = mock(AccountTotals.class);
+        lenient().when(totals.getAccountCode()).thenReturn(code);
+        lenient().when(totals.getName()).thenReturn(code);
+        lenient().when(totals.getCategory()).thenReturn(category);
+        lenient().when(totals.getTotalDebits()).thenReturn(new BigDecimal(debits));
+        lenient().when(totals.getTotalCredits()).thenReturn(new BigDecimal(credits));
+        return totals;
     }
 
     // Deposit 120 (50 to shares), withdraw 30 with a 2 fee.

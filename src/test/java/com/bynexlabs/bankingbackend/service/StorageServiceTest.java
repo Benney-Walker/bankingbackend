@@ -8,7 +8,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
-import com.bynexlabs.bankingbackend.Utility.KycUploadRules;
+import com.bynexlabs.bankingbackend.Utility.KycImageType;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -39,7 +39,7 @@ class StorageServiceTest {
         UUID memberId = UUID.randomUUID();
         MockMultipartFile file = new MockMultipartFile("file", "card.gif", "image/gif", new byte[]{1, 2, 3});
 
-        String key = storageService.uploadKycDocument(file, memberId, KycUploadRules.ImageType.PNG);
+        String key = storageService.uploadKycDocument(file, memberId, KycImageType.PNG);
 
         assertThat(key).startsWith("kyc/" + memberId + "/").endsWith(".png");
         ArgumentCaptor<PutObjectRequest> request = ArgumentCaptor.forClass(PutObjectRequest.class);

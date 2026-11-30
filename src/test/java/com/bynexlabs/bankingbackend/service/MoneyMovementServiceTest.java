@@ -20,7 +20,6 @@ import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.models.Transaction;
-import com.bynexlabs.bankingbackend.service.PostingService.Posting;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -143,7 +142,7 @@ class MoneyMovementServiceTest {
         MemberAccount savings = account(member, "1000000002", AccountType.SAVINGS, "100");
         MemberAccount shares = account(member, "1000000001", AccountType.SHARES, "50");
         when(accountLockService.lockWithSharesAccount("1000000002"))
-                .thenReturn(new AccountLockService.AccountWithShares(savings, shares));
+                .thenReturn(new AccountWithShares(savings, shares));
         firstDepositMade(member, true);
 
         TransactionResponse response = service.deposit(request("1000000002", "40"), agent);
@@ -172,7 +171,7 @@ class MoneyMovementServiceTest {
         MemberAccount current = account(member, "1000000002", AccountType.CURRENT, "0");
         MemberAccount shares = account(member, "1000000001", AccountType.SHARES, "0");
         when(accountLockService.lockWithSharesAccount("1000000002"))
-                .thenReturn(new AccountLockService.AccountWithShares(current, shares));
+                .thenReturn(new AccountWithShares(current, shares));
         firstDepositMade(member, false);
         when(settingsService.current()).thenReturn(settings());
 
@@ -200,7 +199,7 @@ class MoneyMovementServiceTest {
         Member member = member();
         MemberAccount savings = account(member, "1000000002", AccountType.SAVINGS, "0");
         when(accountLockService.lockWithSharesAccount("1000000002"))
-                .thenReturn(new AccountLockService.AccountWithShares(savings, account(member, "1000000001", AccountType.SHARES, "0")));
+                .thenReturn(new AccountWithShares(savings, account(member, "1000000001", AccountType.SHARES, "0")));
         firstDepositMade(member, false);
         when(settingsService.current()).thenReturn(settings());
 
@@ -217,7 +216,7 @@ class MoneyMovementServiceTest {
         Member member = member();
         MemberAccount shares = account(member, "1000000001", AccountType.SHARES, "50");
         when(accountLockService.lockWithSharesAccount("1000000001"))
-                .thenReturn(new AccountLockService.AccountWithShares(shares, shares));
+                .thenReturn(new AccountWithShares(shares, shares));
 
         assertThatThrownBy(() -> service.deposit(request("1000000001", "40"), agent))
                 .isInstanceOf(BadRequestException.class);
@@ -307,7 +306,7 @@ class MoneyMovementServiceTest {
         Member member = member();
         MemberAccount shares = account(member, "1000000001", AccountType.SHARES, "50");
         when(accountLockService.lockWithSharesAccount("1000000001"))
-                .thenReturn(new AccountLockService.AccountWithShares(shares, shares));
+                .thenReturn(new AccountWithShares(shares, shares));
         firstDepositMade(member, true);
 
         service.purchaseShares(request("1000000001", "25"), agent);
@@ -325,7 +324,7 @@ class MoneyMovementServiceTest {
         Member member = member();
         MemberAccount shares = account(member, "1000000001", AccountType.SHARES, "0");
         when(accountLockService.lockWithSharesAccount("1000000001"))
-                .thenReturn(new AccountLockService.AccountWithShares(shares, shares));
+                .thenReturn(new AccountWithShares(shares, shares));
         firstDepositMade(member, false);
 
         assertThatThrownBy(() -> service.purchaseShares(request("1000000001", "25"), agent))
@@ -338,7 +337,7 @@ class MoneyMovementServiceTest {
         Member member = member();
         MemberAccount savings = account(member, "1000000002", AccountType.SAVINGS, "100");
         when(accountLockService.lockWithSharesAccount("1000000002"))
-                .thenReturn(new AccountLockService.AccountWithShares(savings, account(member, "1000000001", AccountType.SHARES, "50")));
+                .thenReturn(new AccountWithShares(savings, account(member, "1000000001", AccountType.SHARES, "50")));
 
         assertThatThrownBy(() -> service.purchaseShares(request("1000000002", "25"), agent))
                 .isInstanceOf(BadRequestException.class)

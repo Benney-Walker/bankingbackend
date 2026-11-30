@@ -101,7 +101,7 @@ public class AccountStatementService {
         // Opening balance: today's balance with every movement since the start date taken back out.
         BigDecimal opening = account.getCurrentBalance();
         for (Transaction transaction : since) {
-            for (Movement movement : movements(transaction, account.getId())) {
+            for (StatementMovement movement : movements(transaction, account.getId())) {
                 opening = opening.subtract(movement.amount());
             }
         }
@@ -115,7 +115,7 @@ public class AccountStatementService {
                 break;
             }
             String date = transaction.getCreatedAt().format(LINE_DATE);
-            for (Movement movement : movements(transaction, account.getId())) {
+            for (StatementMovement movement : movements(transaction, account.getId())) {
                 balance = balance.add(movement.amount());
                 if (movement.amount().signum() < 0) {
                     totalOut = totalOut.add(movement.amount().negate());
@@ -133,15 +133,11 @@ public class AccountStatementService {
                 opening, totalIn, totalOut, balance, lines);
     }
 
-    /** A change to the account's balance: positive in, negative out. */
-    record Movement(String details, BigDecimal amount) {
-    }
-
     /**
      * How a transaction changed this account's balance, mirroring MoneyMovementService and
      * CollectorPaymentApplier. A withdrawal fee is its own line.
      */
-    static List<Movement> movements(Transaction transaction, UUID accountId) {
+    static List<StatementMovement> movements(Transaction transaction, UUID accountId) {
         boolean main = transaction.getMemberAccount() != null && transaction.getMemberAccount().getId().equals(accountId);
         boolean collector = transaction.getChannel() == TransactionChannel.COLLECTOR;
         String note = transaction.getDescription() == null || transaction.getDescription().isBlank()
@@ -153,26 +149,26 @@ public class AccountStatementService {
         if (main) {
             return switch (transaction.getTransactionType()) {
                 case DEPOSIT -> shareAmount.signum() > 0
-                        ? List.of(new Movement("First deposit (GHS " + MoneyMovementService.ghs(shareAmount)
+                        ? List.of(new StatementMovement("First deposit (GHS " + MoneyMovementService.ghs(shareAmount)
                                 + " to shares)" + note, amount.subtract(shareAmount)))
-                        : List.of(new Movement((collector ? "Deposit by collector" : "Deposit") + note, amount));
-                case SHARES -> List.of(new Movement((collector ? "Share purchase by collector" : "Share purchase") + note, amount));
+                        : List.of(new StatementMovement((collector ? "Deposit by collector" : "Deposit") + note, amount));
+                case SHARES -> List.of(new StatementMovement((collector ? "Share purchase by collector" : "Share purchase") + note, amount));
                 case WITHDRAWAL -> fee.signum() > 0
-                        ? List.of(new Movement("Withdrawal" + note, amount.negate()), new Movement("Withdrawal fee", fee.negate()))
-                        : List.of(new Movement("Withdrawal" + note, amount.negate()));
-                case TRANSFER -> List.of(new Movement("Transfer to " + counterpartyNumber(transaction) + note, amount.negate()));
+                        ? List.of(new StatementMovement("Withdrawal" + note, amount.negate()), new StatementMovement("Withdrawal fee", fee.negate()))
+                        : List.of(new StatementMovement("Withdrawal" + note, amount.negate()));
+                case TRANSFER -> List.of(new StatementMovement("Transfer to " + counterpartyNumber(transaction) + note, amount.negate()));
                 // Loans (V46): the payout with its processing fee as a separate row, and each installment taken.
                 case LOAN_DISBURSEMENT -> fee.signum() > 0
-                        ? List.of(new Movement("Loan paid in" + note, amount), new Movement("Loan processing fee", fee.negate()))
-                        : List.of(new Movement("Loan paid in" + note, amount));
-                case LOAN_PAYMENT -> List.of(new Movement("Loan repayment" + note, amount.negate()));
+                        ? List.of(new StatementMovement("Loan paid in" + note, amount), new StatementMovement("Loan processing fee", fee.negate()))
+                        : List.of(new StatementMovement("Loan paid in" + note, amount));
+                case LOAN_PAYMENT -> List.of(new StatementMovement("Loan repayment" + note, amount.negate()));
                 default -> throw new IllegalStateException("A statement can't show a " + transaction.getTransactionType()
                         + " transaction yet (" + transaction.getId() + ")");
             };
         }
         return switch (transaction.getTransactionType()) {
-            case DEPOSIT -> List.of(new Movement("Shares from first deposit", shareAmount));
-            case TRANSFER -> List.of(new Movement("Transfer from " + transaction.getMemberAccount().getAccountNumber() + note, amount));
+            case DEPOSIT -> List.of(new StatementMovement("Shares from first deposit", shareAmount));
+            case TRANSFER -> List.of(new StatementMovement("Transfer from " + transaction.getMemberAccount().getAccountNumber() + note, amount));
             default -> throw new IllegalStateException("A statement can't show a " + transaction.getTransactionType()
                     + " transaction yet (" + transaction.getId() + ")");
         };

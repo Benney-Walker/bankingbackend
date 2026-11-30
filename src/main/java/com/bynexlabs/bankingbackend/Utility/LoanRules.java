@@ -27,17 +27,6 @@ public final class LoanRules {
     private LoanRules() {
     }
 
-    public record Installment(int number, LocalDate dueDate, BigDecimal principal, BigDecimal interest) {
-
-        public BigDecimal total() {
-            return principal.add(interest);
-        }
-    }
-
-    /** How an amount collected for an installment splits for the ledger. */
-    public record Split(BigDecimal principal, BigDecimal interest) {
-    }
-
     public static BigDecimal totalInterest(BigDecimal amount, BigDecimal yearlyRate, int months) {
         return amount.multiply(yearlyRate).multiply(BigDecimal.valueOf(months))
                 .divide(MONTHS_IN_YEAR, 2, RoundingMode.HALF_UP);
@@ -50,21 +39,21 @@ public final class LoanRules {
         return value;
     }
 
-    public static List<Installment> schedule(BigDecimal amount, BigDecimal totalInterest, int months, LocalDate payoutDate) {
+    public static List<PlannedInstallment> schedule(BigDecimal amount, BigDecimal totalInterest, int months, LocalDate payoutDate) {
         if (months <= 0) {
             throw new IllegalArgumentException("A loan needs at least one month");
         }
         BigDecimal count = BigDecimal.valueOf(months);
         BigDecimal principalEach = amount.divide(count, 2, RoundingMode.DOWN);
         BigDecimal interestEach = totalInterest.divide(count, 2, RoundingMode.DOWN);
-        List<Installment> installments = new ArrayList<>();
+        List<PlannedInstallment> installments = new ArrayList<>();
         BigDecimal principalSoFar = BigDecimal.ZERO;
         BigDecimal interestSoFar = BigDecimal.ZERO;
         for (int n = 1; n <= months; n++) {
             boolean last = n == months;
             BigDecimal principal = last ? amount.subtract(principalSoFar) : principalEach;
             BigDecimal interest = last ? totalInterest.subtract(interestSoFar) : interestEach;
-            installments.add(new Installment(n, payoutDate.plusMonths(n), principal, interest));
+            installments.add(new PlannedInstallment(n, payoutDate.plusMonths(n), principal, interest));
             principalSoFar = principalSoFar.add(principal);
             interestSoFar = interestSoFar.add(interest);
         }
@@ -76,7 +65,7 @@ public final class LoanRules {
      * money to interest (owner decision 2026-11-24). Works on running totals, so part payments
      * never drift: once the installment is fully paid, exactly its principal and interest are in.
      */
-    public static Split split(AmortizationSchedule installment, BigDecimal amount) {
+    public static InstallmentSplit split(AmortizationSchedule installment, BigDecimal amount) {
         BigDecimal remainingPrincipal = installment.getExpectedPrincipal().subtract(installment.getPaidPrincipal());
         BigDecimal remainingInterest = installment.getExpectedInterest().subtract(installment.getPaidInterest());
         if (amount.signum() <= 0 || amount.compareTo(remainingPrincipal.add(remainingInterest)) > 0) {
@@ -97,6 +86,6 @@ public final class LoanRules {
             principalPart = remainingPrincipal;
             interestPart = amount.subtract(principalPart);
         }
-        return new Split(principalPart, interestPart);
+        return new InstallmentSplit(principalPart, interestPart);
     }
 }

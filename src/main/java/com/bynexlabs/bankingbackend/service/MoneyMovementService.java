@@ -21,7 +21,6 @@ import com.bynexlabs.bankingbackend.models.FinancialSettings;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.models.Transaction;
-import com.bynexlabs.bankingbackend.service.PostingService.Posting;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -91,7 +90,7 @@ public class MoneyMovementService {
         if (recorded.isPresent()) {
             return recorded.get();
         }
-        AccountLockService.AccountWithShares locked = accountLockService.lockWithSharesAccount(request.getAccountNumber());
+        AccountWithShares locked = accountLockService.lockWithSharesAccount(request.getAccountNumber());
         MemberAccount account = locked.account();
         Optional<Transaction> replay = transactionService.findReplay(key, TransactionType.DEPOSIT,
                 account.getAccountNumber(), amount);

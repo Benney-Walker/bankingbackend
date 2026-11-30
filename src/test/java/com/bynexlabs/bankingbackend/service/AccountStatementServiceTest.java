@@ -172,10 +172,10 @@ class AccountStatementServiceTest {
         installment.setDescription("Installment 1 of 6");
 
         assertThat(AccountStatementService.movements(payout, savings.getId()))
-                .extracting(AccountStatementService.Movement::details)
+                .extracting(StatementMovement::details)
                 .containsExactly("Loan paid in - Susu Loan loan", "Loan processing fee");
         assertThat(AccountStatementService.movements(payout, savings.getId()))
-                .extracting(AccountStatementService.Movement::amount).usingElementComparator(BigDecimal::compareTo)
+                .extracting(StatementMovement::amount).usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("1000"), new BigDecimal("-20"));
         assertThat(AccountStatementService.movements(installment, savings.getId()))
                 .singleElement()

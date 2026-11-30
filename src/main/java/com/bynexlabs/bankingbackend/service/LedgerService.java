@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.ledger.TrialBalanceLine;
 import com.bynexlabs.bankingbackend.DTO.ledger.TrialBalanceResponse;
 import com.bynexlabs.bankingbackend.Repository.JournalEntryRepo;
 import lombok.RequiredArgsConstructor;
@@ -22,8 +23,8 @@ public class LedgerService {
 
     @Transactional(readOnly = true)
     public TrialBalanceResponse trialBalance() {
-        List<TrialBalanceResponse.Line> lines = journalEntryRepo.totalsByAccount().stream()
-                .map(totals -> new TrialBalanceResponse.Line(
+        List<TrialBalanceLine> lines = journalEntryRepo.totalsByAccount().stream()
+                .map(totals -> new TrialBalanceLine(
                         totals.getAccountCode(),
                         totals.getName(),
                         totals.getCategory(),
@@ -34,8 +35,8 @@ public class LedgerService {
                                 : totals.getTotalCredits().subtract(totals.getTotalDebits())))
                 .toList();
 
-        BigDecimal debits = lines.stream().map(TrialBalanceResponse.Line::totalDebits).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal credits = lines.stream().map(TrialBalanceResponse.Line::totalCredits).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal debits = lines.stream().map(TrialBalanceLine::totalDebits).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal credits = lines.stream().map(TrialBalanceLine::totalCredits).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new TrialBalanceResponse(lines, debits, credits, debits.compareTo(credits) == 0);
     }
 }

@@ -31,7 +31,7 @@ public class MemberSummaryResponse {
     private UUID branchId;
     private String branchName;
     private MembershipStatus membershipStatus;
-    private List<MemberProfileResponse.AccountSummary> accounts;
+    private List<MemberAccountSummary> accounts;
 
     /** Must run inside a transaction: reads the member's branch. */
     public static MemberSummaryResponse from(Member member, List<MemberAccount> accounts, boolean showPhone) {
@@ -45,7 +45,7 @@ public class MemberSummaryResponse {
                 .branchName(member.getBranch() == null ? null : member.getBranch().getName())
                 .membershipStatus(member.getMembershipStatus())
                 .accounts(accounts.stream()
-                        .map(a -> new MemberProfileResponse.AccountSummary(a.getAccountNumber(), a.getAccountType(), a.getStatus()))
+                        .map(a -> new MemberAccountSummary(a.getAccountNumber(), a.getAccountType(), a.getStatus()))
                         .toList())
                 .build();
     }

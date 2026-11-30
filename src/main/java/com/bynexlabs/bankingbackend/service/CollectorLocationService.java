@@ -2,6 +2,7 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.location.LocationBatchRequest;
 import com.bynexlabs.bankingbackend.DTO.location.LocationBatchResponse;
+import com.bynexlabs.bankingbackend.DTO.location.LocationPointPayment;
 import com.bynexlabs.bankingbackend.DTO.location.LocationPointRequest;
 import com.bynexlabs.bankingbackend.DTO.location.LocationPointResponse;
 import com.bynexlabs.bankingbackend.Repository.CollectorLocationRepo;
@@ -151,12 +152,12 @@ public class CollectorLocationService {
         }
     }
 
-    private static LocationPointResponse.Payment payment(Transaction payment) {
+    private static LocationPointPayment payment(Transaction payment) {
         if (payment == null) {
             return null;
         }
         Member member = payment.getMemberAccount() == null ? null : payment.getMemberAccount().getMember();
-        return new LocationPointResponse.Payment(payment.getId(), payment.getTransactionType(), payment.getAmount(),
+        return new LocationPointPayment(payment.getId(), payment.getTransactionType(), payment.getAmount(),
                 payment.getStatus(),
                 member == null ? null : member.getFirstName() + " " + member.getLastName(),
                 payment.getMemberAccount() == null ? null : payment.getMemberAccount().getAccountNumber());

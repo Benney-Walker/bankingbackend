@@ -2,6 +2,7 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationRequest;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationResponse;
+import com.bynexlabs.bankingbackend.DTO.loan.LoanGuarantorResponse;
 import com.bynexlabs.bankingbackend.Repository.AmortizationScheduleRepo;
 import com.bynexlabs.bankingbackend.Repository.LoanAccountRepo;
 import com.bynexlabs.bankingbackend.Repository.LoanApplicationRepo;
@@ -142,7 +143,7 @@ class LoanApplicationServiceTest {
         assertThat(response.status()).isEqualTo(ApplicationStatus.PENDING);
         assertThat(response.requestedAmount()).isEqualByComparingTo("1000");
         assertThat(response.appliedBy()).isEqualTo("900120");
-        assertThat(response.guarantors()).extracting(LoanApplicationResponse.Guarantor::name).containsExactly("Kofi Boateng");
+        assertThat(response.guarantors()).extracting(LoanGuarantorResponse::name).containsExactly("Kofi Boateng");
         verify(auditLogService).recordAs(eq("900120"), eq(AuditAction.LOAN_APPLICATION_SUBMITTED),
                 eq(AuditTargetType.LOAN_APPLICATION), anyString(), anyString());
     }

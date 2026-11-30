@@ -1,8 +1,13 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.report.CollectorCollectionsReport;
+import com.bynexlabs.bankingbackend.DTO.report.CollectorDayRow;
+import com.bynexlabs.bankingbackend.DTO.report.CollectorSubmissionRow;
 import com.bynexlabs.bankingbackend.DTO.report.LoanPortfolioReport;
+import com.bynexlabs.bankingbackend.DTO.report.LoanPortfolioRow;
 import com.bynexlabs.bankingbackend.DTO.report.TransactionReport;
+import com.bynexlabs.bankingbackend.DTO.report.TransactionReportRow;
+import com.bynexlabs.bankingbackend.DTO.report.TransactionTypeTotal;
 import com.bynexlabs.bankingbackend.Repository.BranchRepo;
 import com.bynexlabs.bankingbackend.enums.CollectorSubmissionStatus;
 import com.bynexlabs.bankingbackend.enums.TransactionType;
@@ -91,8 +96,8 @@ public class ReportService {
                 """;
         List<Object[]> result = rows(sql, from, to, scope);
 
-        List<TransactionReport.Row> rows = new ArrayList<>();
-        Map<TransactionType, TransactionReport.TypeTotal> byType = new EnumMap<>(TransactionType.class);
+        List<TransactionReportRow> rows = new ArrayList<>();
+        Map<TransactionType, TransactionTypeTotal> byType = new EnumMap<>(TransactionType.class);
         long count = 0;
         BigDecimal amount = BigDecimal.ZERO;
         BigDecimal fees = BigDecimal.ZERO;
@@ -101,9 +106,9 @@ public class ReportService {
             long n = number(r[4]).longValue();
             BigDecimal sum = decimal(r[5]);
             BigDecimal fee = decimal(r[6]);
-            rows.add(new TransactionReport.Row(LocalDate.parse((String) r[0]), uuid(r[1]), (String) r[2], type, n, sum, fee));
-            byType.merge(type, new TransactionReport.TypeTotal(type, n, sum, fee), (a, b) ->
-                    new TransactionReport.TypeTotal(type, a.count() + b.count(), a.amount().add(b.amount()), a.fees().add(b.fees())));
+            rows.add(new TransactionReportRow(LocalDate.parse((String) r[0]), uuid(r[1]), (String) r[2], type, n, sum, fee));
+            byType.merge(type, new TransactionTypeTotal(type, n, sum, fee), (a, b) ->
+                    new TransactionTypeTotal(type, a.count() + b.count(), a.amount().add(b.amount()), a.fees().add(b.fees())));
             count += n;
             amount = amount.add(sum);
             fees = fees.add(fee);
@@ -132,11 +137,11 @@ public class ReportService {
                 group by 1, 2, 3, 4
                 order by 1, 4, 3
                 """;
-        List<CollectorCollectionsReport.Day> days = new ArrayList<>();
+        List<CollectorDayRow> days = new ArrayList<>();
         BigDecimal collected = BigDecimal.ZERO;
         for (Object[] r : rows(daySql, from, to, scope)) {
             BigDecimal amount = decimal(r[5]);
-            days.add(new CollectorCollectionsReport.Day(LocalDate.parse((String) r[0]), (String) r[1], (String) r[2],
+            days.add(new CollectorDayRow(LocalDate.parse((String) r[0]), (String) r[1], (String) r[2],
                     (String) r[3], number(r[4]).longValue(), amount, number(r[6]).longValue(), decimal(r[7])));
             collected = collected.add(amount);
         }
@@ -154,7 +159,7 @@ public class ReportService {
 
                 order by cs.submitted_at
                 """;
-        List<CollectorCollectionsReport.Submission> submissions = new ArrayList<>();
+        List<CollectorSubmissionRow> submissions = new ArrayList<>();
         BigDecimal expected = BigDecimal.ZERO;
         BigDecimal counted = BigDecimal.ZERO;
         BigDecimal surplus = BigDecimal.ZERO;
@@ -162,7 +167,7 @@ public class ReportService {
             BigDecimal exp = decimal(r[5]);
             BigDecimal cnt = r[7] == null ? null : decimal(r[7]);
             BigDecimal over = r[8] == null ? BigDecimal.ZERO : decimal(r[8]);
-            submissions.add(new CollectorCollectionsReport.Submission(LocalDateTime.parse((String) r[0], MINUTE),
+            submissions.add(new CollectorSubmissionRow(LocalDateTime.parse((String) r[0], MINUTE),
                     (String) r[1], (String) r[2], (String) r[3], number(r[4]).intValue(), exp, number(r[6]).intValue(),
                     cnt, over, CollectorSubmissionStatus.valueOf((String) r[9]), (String) r[10],
                     r[11] == null ? null : LocalDateTime.parse((String) r[11], MINUTE)));
@@ -204,7 +209,7 @@ public class ReportService {
         @SuppressWarnings("unchecked")
         List<Object[]> result = query.getResultList();
 
-        List<LoanPortfolioReport.Loan> loans = new ArrayList<>();
+        List<LoanPortfolioRow> loans = new ArrayList<>();
         int overdueLoans = 0;
         BigDecimal lent = BigDecimal.ZERO;
         BigDecimal outstanding = BigDecimal.ZERO;
@@ -213,7 +218,7 @@ public class ReportService {
             BigDecimal amount = decimal(r[6]);
             BigDecimal left = decimal(r[9]);
             BigDecimal late = decimal(r[10]);
-            loans.add(new LoanPortfolioReport.Loan(uuid(r[0]), uuid(r[1]), (String) r[2], (String) r[3], (String) r[4],
+            loans.add(new LoanPortfolioRow(uuid(r[0]), uuid(r[1]), (String) r[2], (String) r[3], (String) r[4],
                     LocalDate.parse((String) r[5]), amount, decimal(r[7]), decimal(r[8]), left, late,
                     r[11] == null ? null : LocalDate.parse((String) r[11])));
             lent = lent.add(amount);

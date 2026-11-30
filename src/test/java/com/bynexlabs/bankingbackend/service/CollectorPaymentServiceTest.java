@@ -1,6 +1,7 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorDaySummary;
+import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberAccount;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberResponse;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentRequest;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentResponse;
@@ -307,7 +308,7 @@ class CollectorPaymentServiceTest {
 
         assertThat(members).hasSize(1);
         assertThat(members.get(0).memberName()).isEqualTo("Ama Mensah");
-        assertThat(members.get(0).accounts()).extracting(CollectorMemberResponse.Account::accountNumber)
+        assertThat(members.get(0).accounts()).extracting(CollectorMemberAccount::accountNumber)
                 .containsExactly("1000000001", "1000000002");
     }
 

@@ -13,13 +13,10 @@ import java.util.UUID;
  */
 public record MemberUpdateProposalResponse(UUID requestId, UUID memberId, String memberName, String branchName,
                                            MemberUpdateStatus status,
-                                           Values current, Values proposed,
+                                           MemberUpdateValues current, MemberUpdateValues proposed,
                                            String requestedByStaffId, LocalDateTime requestedAt,
                                            String reviewedByStaffId, LocalDateTime reviewedAt,
                                            String rejectionReason) {
-
-    public record Values(String phoneNumber, String residentialAddress, String occupation) {
-    }
 
     /** Must run inside a transaction: reads the member, branch and staff. */
     public static MemberUpdateProposalResponse from(MemberUpdateProposal proposal) {
@@ -31,8 +28,8 @@ public record MemberUpdateProposalResponse(UUID requestId, UUID memberId, String
                 member.getFirstName() + " " + middle + member.getLastName(),
                 member.getBranch() == null ? null : member.getBranch().getName(),
                 proposal.getStatus(),
-                new Values(member.getPhoneNumber(), member.getResidentialAddress(), member.getOccupation()),
-                new Values(proposal.getPhoneNumber(), proposal.getResidentialAddress(), proposal.getOccupation()),
+                new MemberUpdateValues(member.getPhoneNumber(), member.getResidentialAddress(), member.getOccupation()),
+                new MemberUpdateValues(proposal.getPhoneNumber(), proposal.getResidentialAddress(), proposal.getOccupation()),
                 proposal.getRequestedBy().getStaffId(),
                 proposal.getRequestedAt(),
                 proposal.getReviewedBy() == null ? null : proposal.getReviewedBy().getStaffId(),

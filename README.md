@@ -61,6 +61,22 @@ Settings live in `src/main/resources/application.properties` as environment-vari
 
 There is no bootstrap for the first administrator yet (roadmap increment 1.4), and `POST /api/staff/v1/add-staff` requires a logged-in staff member. Until 1.4 lands, create the first account directly in the database: a row in `staffs` with a BCrypt-hashed `password`, and a matching row in `staff_roles` with role `ADMINISTRATOR`.
 
+## Docker
+
+The root `Dockerfile` builds in two stages: `./mvnw package -DskipTests` on `eclipse-temurin:17-jdk`, then the jar runs on `eclipse-temurin:17-jre` as a non-root user. Tests aren't run in the image build; run `./mvnw test` before merging.
+
+```bash
+docker build -t bankingbackend .
+docker run --env-file .env -p 8080:8080 bankingbackend
+```
+
+- **Configuration:** the image holds no settings or secrets. Pass the same environment variables as under "Configuration" (`--env-file` or `-e`; on Railway, the service's Variables). PostgreSQL and RabbitMQ run outside the container; from a container, `localhost` means the container itself, so point `POSTGRES_URL` and `RABBITMQ_HOST` at the real hosts.
+- **Port:** the app listens on `PORT` when set (Railway sets it) and on 8080 otherwise.
+- **Memory:** `JAVA_OPTS` defaults to `-XX:MaxRAMPercentage=75.0`, so the heap follows the container's memory limit. Set `JAVA_OPTS` to override it.
+- **Railway:** Railway builds from a root `Dockerfile` automatically when one is present, so the first deploy after this is merged switches from Railway's own build to the image. No `railway.json` is needed. For a health check, set the service's Healthcheck Path to `/actuator/health` (status only, no token needed).
+- **Fonts:** the Temurin images include fontconfig, which JasperReports needs for the statement and report PDFs; the fonts themselves come from `jasperreports-fonts`.
+- `.dockerignore` keeps `.env`, `.git`, `target/` and IDE files out of the build context.
+
 ## API (current)
 
 All endpoints except `/api/auth/**` require `Authorization: Bearer <access token>`. Only ACTIVE staff can log in, refresh a token or use one. On every request the token's owner is loaded from the database and their current status and roles decide access, so deactivation and role changes take effect immediately; the `roles` claim inside the token is informational only.
@@ -464,6 +480,7 @@ Development follows the approved roadmap in the project docs, one increment at a
 | Loans | Products, applications with guarantors, approval with payout (fee kept back), monthly installments taken daily from the account, statements and SMS (owner decisions 2026-11-24, V46) |
 | Reports | Daily transactions, collector collections, loan portfolio; JSON and PDF; admins all branches, agents own (owner decisions 2026-11-24) |
 | Audit log and lockout | Admin read endpoint with filters; 7-year retention job; sign-ins, failed sign-ins and 403s audited; 5 wrong passwords lock until an admin unlocks (V47) |
+| Docker | Root `Dockerfile` (multi-stage, non-root, `PORT`-aware) and `.dockerignore`; Railway builds from it (see "Docker") |
 
 ### Completed increments
 
@@ -501,3 +518,4 @@ Development follows the approved roadmap in the project docs, one increment at a
 - **Password reset link (PR #14, 2026-11-24/28):** the new-staff SMS links to the separate password reset website (`PASSWORD_RESET_URL?staffId=`). A backend Thymeleaf page was added on 24 Nov and removed on 28 Nov; the website will be built in a separate session against the documented reset API.
 - **Reports, audit and lockout (PR #14, V47, 2026-11-24):** daily transactions, collector collections and loan portfolio reports as JSON and PDF (admins all branches, agents own); audit log reading with filters and 7-year retention; sign-ins, failed sign-ins and 403s audited; 5 wrong passwords lock an account until an administrator unlocks it; health status open for Railway.
 - **Loans (PR #14, V46, 2026-11-24):** admin-managed products (flat yearly interest, processing fee, guarantors count); applications by agents or admins for any branch; admin approval pays out at once minus the fee; monthly installments taken daily from the member's account (partial allowed, overdue retried, proportional ledger split); SMS, statements and audit.
+- **Docker packaging (2026-12-02):** root `Dockerfile` (build with the Maven wrapper on Temurin 17 JDK, run on Temurin 17 JRE as a non-root user, listens on `PORT` or 8080, heap sized from the container limit) and `.dockerignore`. Dockerfile only, no compose file or image registry (owner). Railway picks the Dockerfile up automatically.

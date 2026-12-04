@@ -15,5 +15,7 @@ public enum AuditTargetType {
     /** target_id is the loan application ID. */
     LOAN_APPLICATION,
     /** target_id is the refused request, as "METHOD /path". */
-    REQUEST
+    REQUEST,
+    /** target_id is the branch's UUID. */
+    BRANCH
 }

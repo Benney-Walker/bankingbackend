@@ -84,4 +84,12 @@ public interface StaffRepo extends JpaRepository<Staff, UUID> {
     boolean existsByPhoneNumberAndStaffIdNot(String phoneNumber, String staffId);
 
     boolean existsByEmailAndStaffIdNot(String email, String staffId);
+
+    /**
+     * Holds a PostgreSQL advisory lock until the caller's transaction ends, so two provisioning
+     * requests arriving together run one after the other and only one administrator is created.
+     */
+    @Query(value = "select count(*) from (select pg_advisory_xact_lock(hashtextextended('first-administrator-provisioning', 0))) as provisioning_lock",
+            nativeQuery = true)
+    long lockFirstAdministratorProvisioning();
 }

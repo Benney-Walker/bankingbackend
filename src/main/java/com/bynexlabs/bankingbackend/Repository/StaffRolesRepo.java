@@ -32,4 +32,8 @@ public interface StaffRolesRepo extends JpaRepository<StaffRoles, Long> {
                                                   @Param("status") StaffStatus status,
                                                   @Param("branchId") UUID branchId,
                                                   @Param("staffId") String staffId);
+
+    // Any staff member holding the role, whatever their status: used to allow first-administrator
+    // provisioning only while the system has never had an administrator.
+    boolean existsByRole(Roles role);
 }

@@ -75,6 +75,10 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        // First-administrator provisioning (owner decisions 2026-12-04): called by the
+                        // company site, which has no staff token. Guarded by the provisioning API key
+                        // (ProvisioningKeyVerifier), and refused once any administrator exists.
+                        .requestMatchers("/api/provisioning/**").permitAll()
                         // API docs: served only when API_DOCS_ENABLED=true (otherwise 404).
                         .requestMatchers(API_DOCS_PATHS).permitAll()
                         // Actuator exposes internal details: administrators only (owner decision 2026-11-07).

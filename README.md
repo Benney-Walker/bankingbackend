@@ -41,6 +41,7 @@ Settings live in `src/main/resources/application.properties` as environment-vari
 | Collector payments | `COLLECTOR_FINALIZE_INTERVAL_MS` (optional, default `60000`): how often any payment still `PENDING` from the old 10-minute window is applied (payments are now applied on arrival) |
 | CORS | `CORS_ALLOWED_ORIGINS` (optional; comma-separated browser origins, no trailing slash. Defaults to the local dev server and the current Vercel app) |
 | API docs | `API_DOCS_ENABLED` (optional, default `false`): serve `/v3/api-docs` and Swagger UI. Leave off in production |
+| First-administrator provisioning | `PROVISIONING_API_KEY` (optional): the API key the company site sends to set up the first administrator. At least 32 characters; unset or shorter = provisioning off (404). Set the same value on the company site; remove it here once the first administrator exists. See "First administrator" |
 
 `PUBLIC_URL` is still referenced in the properties file but nothing reads it; KYC documents are stored privately and referenced by object key.
 
@@ -57,35 +58,35 @@ Settings live in `src/main/resources/application.properties` as environment-vari
 - `BankingbackendApplicationTests.contextLoads` starts the full application, so it is skipped unless `POSTGRES_URL` is set in the environment. Tests don't load `.env` (only `main()` does), so export the variables in your shell or IDE run configuration to include it.
 - Integration tests against a real PostgreSQL and RabbitMQ are not set up yet (decision D1).
 
-### First staff account
+### First administrator
 
-There is no bootstrap for the first administrator yet (roadmap increment 1.4), and `POST /api/staff/v1/add-staff` requires a logged-in staff member. Until 1.4 lands, create the first account directly in the database: a row in `staffs` with a BCrypt-hashed `password`, and a matching row in `staff_roles` with role `ADMINISTRATOR`.
+Owner decisions 2026-12-04 (V48). When an organization registers on the company site, the site calls this backend once to set up its **first administrator** and **main branch**:
 
-## Docker
-
-The root `Dockerfile` builds in two stages: `./mvnw package -DskipTests` on `eclipse-temurin:17-jdk`, then the jar runs on `eclipse-temurin:17-jre` as a non-root user. Tests aren't run in the image build; run `./mvnw test` before merging.
-
-```bash
-docker build -t bankingbackend .
-docker run --env-file .env -p 8080:8080 bankingbackend
+```
+POST /api/provisioning/v1/first-administrator
+X-Provisioning-Key: <PROVISIONING_API_KEY>
+{ "firstName", "middleName"?, "lastName", "dateOfBirth": "yyyy-MM-dd", "phoneNumber": "0XXXXXXXXX",
+  "email", "residentialAddress", "mainBranchName", "mainBranchLocation" }
+→ 201 { "staffId", "mainBranchId" }
 ```
 
-- **Configuration:** the image holds no settings or secrets. Pass the same environment variables as under "Configuration" (`--env-file` or `-e`; on Railway, the service's Variables). PostgreSQL and RabbitMQ run outside the container; from a container, `localhost` means the container itself, so point `POSTGRES_URL` and `RABBITMQ_HOST` at the real hosts.
-- **Port:** the app listens on `PORT` when set (Railway sets it) and on 8080 otherwise.
-- **Memory:** `JAVA_OPTS` defaults to `-XX:MaxRAMPercentage=75.0`, so the heap follows the container's memory limit. Set `JAVA_OPTS` to override it.
-- **Railway:** Railway builds from a root `Dockerfile` automatically when one is present, so the first deploy after this is merged switches from Railway's own build to the image. No `railway.json` is needed. For a health check, set the service's Healthcheck Path to `/actuator/health` (status only, no token needed).
-- **Fonts:** the Temurin images include fontconfig, which JasperReports needs for the statement and report PDFs; the fonts themselves come from `jasperreports-fonts`.
-- `.dockerignore` keeps `.env`, `.git`, `target/` and IDE files out of the build context.
+- **Who can call it:** no staff token; the key in `X-Provisioning-Key` instead, compared in constant time. The key is checked before anything else, so a caller without it learns nothing (not even the expected fields). Wrong or missing key → 401; `PROVISIONING_API_KEY` unset or under 32 characters → 404 (provisioning off).
+- **Once only:** refused with 409 as soon as the system has ever had an administrator (any status), so it can never add another one. Simultaneous calls run one after the other (PostgreSQL advisory lock).
+- **What it creates, in one transaction:** the main branch (`is_main`, one only) and an active ADMINISTRATOR in it, created like add-staff: same checks (phone format, duplicate name/phone/email → 400/409), a random password nobody sees, and the usual welcome SMS with the password reset link. The administrator sets their password on the reset website, then signs in.
+- **Audit:** `BRANCH_CREATED` and `FIRST_ADMINISTRATOR_PROVISIONED`, with no actor (system).
+- Only the first administrator must be on the main branch; later administrators can be on any branch (owner).
+- The API key is a first step; signed requests may replace it later (owner). Full contract for the company site: project doc "First Administrator Provisioning — Backend Contract".
 
 ## API (current)
 
-All endpoints except `/api/auth/**` require `Authorization: Bearer <access token>`. Only ACTIVE staff can log in, refresh a token or use one. On every request the token's owner is loaded from the database and their current status and roles decide access, so deactivation and role changes take effect immediately; the `roles` claim inside the token is informational only.
+All endpoints except `/api/auth/**` and `/api/provisioning/**` (API key instead, see "First administrator") require `Authorization: Bearer <access token>`. Only ACTIVE staff can log in, refresh a token or use one. On every request the token's owner is loaded from the database and their current status and roles decide access, so deactivation and role changes take effect immediately; the `roles` claim inside the token is informational only.
 
 Access is set by URL in `SecurityConfig`:
 
 | Path | Roles |
 |---|---|
 | `/api/auth/**` | Public |
+| `/api/provisioning/**` | Public, but needs the provisioning API key (see "First administrator") |
 | `/api/admin/**`, `/actuator/**` | ADMINISTRATOR |
 | `/api/staff/v1/add-staff` | ADMINISTRATOR |
 | `/api/branch/**` | ADMINISTRATOR, AGENT |
@@ -105,6 +106,8 @@ Access is set by URL in `SecurityConfig`:
 | PUT | `/api/auth/v1/password-reset/new-password` | Body `{ "newPassword", "resetToken" }`. Password 8–72 characters, can't be the current one (409). Invalid reset token → 401 |
 | POST | `/api/staff/v1/add-staff` | ADMINISTRATOR only. Create a staff member or collector in a branch (`branchId`); roles `ADMINISTRATOR`, `AGENT`, `COLLECTOR`. `COLLECTOR` can't be combined with another role (400); a branch can have only one active agent (409). **No password** (owner decision 2026-11-15): the backend sets a random one nobody sees, and the new staff member is texted their staff ID; they set their own password through password reset before signing in. See "Adding staff" |
 | GET | `/api/branch/v1/all` | ADMINISTRATOR and AGENT. Every branch as `[{ "id", "name" }]` (owner decision 2026-11-16), by name, for add-staff and member registration |
+| POST | `/api/admin/v1/branches` | ADMINISTRATOR. Body `{ "name", "location" }` (each at most 255 characters, trimmed). Returns 201 `{ "id", "name" }`. A name already used, in any case → 409. Audited (`BRANCH_CREATED`). Owner decision 2026-12-04 |
+| POST | `/api/provisioning/v1/first-administrator` | The company site only, with `X-Provisioning-Key`. Sets up the first administrator and main branch once. See "First administrator" |
 | GET | `/api/staff/v1/all-staff` | Staff list: an agent sees their own branch's staff, an administrator everyone. Not paginated yet |
 | GET | `/api/staff/v1/me` | The signed-in staff member's own profile, same fields as staff details including `branchId` and `branchName`. ADMINISTRATOR and AGENT; collectors → 403 |
 | POST | `/api/staff/v1/collectors/{staffId}/release-device` | Releases a collector's registered phone and signs them out everywhere; their next sign-in registers the new phone. Agents: own branch's collectors (403 otherwise); administrators all. No phone registered → 409. Returns 204 |
@@ -456,6 +459,7 @@ Migrations are in `src/main/resources/db/migration` and are never edited once ap
 | V45 | Collector records final on arrival: `transaction.received_at` (server time, backfilled) and `updated_at` (phone's last edit); an offline record's `recorded_at` moves into `created_at`, then `recorded_at` is dropped. `collector_correction` is kept as history |
 | V46 | Loans: product fee and guarantors count, `financial_settings.loan_min_membership_months`, application reviewer/purpose and statuses PENDING/APPROVED/REJECTED (one waiting per member), `loan_guarantor`, loan account member/interest/fee/payout link (one ACTIVE per member; the repayment account can be reused), installment `paid_at` and checks, `loan_repayment`, channel `SYSTEM`, amount parts `LOAN_PRINCIPAL`/`INTEREST`, posting rules for `LOAN_DISBURSEMENT` and `LOAN_REPAYMENT` |
 | V47 | Sign-in lockout (`staffs.failed_login_attempts`, `locked_at`); audit log entries older than 7 years can be deleted (still append-only otherwise); index on audit action |
+| V48 | `branch_table.is_main` (one main branch at most); branch names unique ignoring case. **Fails if two existing branches already share a name**: rename one first |
 
 ## Status
 
@@ -479,8 +483,8 @@ Development follows the approved roadmap in the project docs, one increment at a
 | Account statements | PDF for any date range (JasperReports), opening/closing balance, running balance, totals; audited |
 | Loans | Products, applications with guarantors, approval with payout (fee kept back), monthly installments taken daily from the account, statements and SMS (owner decisions 2026-11-24, V46) |
 | Reports | Daily transactions, collector collections, loan portfolio; JSON and PDF; admins all branches, agents own (owner decisions 2026-11-24) |
+| First administrator and branches | One-time provisioning endpoint for the company site (API key) creates the main branch and first administrator; administrators add branches (V48) |
 | Audit log and lockout | Admin read endpoint with filters; 7-year retention job; sign-ins, failed sign-ins and 403s audited; 5 wrong passwords lock until an admin unlocks (V47) |
-| Docker | Root `Dockerfile` (multi-stage, non-root, `PORT`-aware) and `.dockerignore`; Railway builds from it (see "Docker") |
 
 ### Completed increments
 
@@ -518,4 +522,4 @@ Development follows the approved roadmap in the project docs, one increment at a
 - **Password reset link (PR #14, 2026-11-24/28):** the new-staff SMS links to the separate password reset website (`PASSWORD_RESET_URL?staffId=`). A backend Thymeleaf page was added on 24 Nov and removed on 28 Nov; the website will be built in a separate session against the documented reset API.
 - **Reports, audit and lockout (PR #14, V47, 2026-11-24):** daily transactions, collector collections and loan portfolio reports as JSON and PDF (admins all branches, agents own); audit log reading with filters and 7-year retention; sign-ins, failed sign-ins and 403s audited; 5 wrong passwords lock an account until an administrator unlocks it; health status open for Railway.
 - **Loans (PR #14, V46, 2026-11-24):** admin-managed products (flat yearly interest, processing fee, guarantors count); applications by agents or admins for any branch; admin approval pays out at once minus the fee; monthly installments taken daily from the member's account (partial allowed, overdue retried, proportional ledger split); SMS, statements and audit.
-- **Docker packaging (2026-12-02):** root `Dockerfile` (build with the Maven wrapper on Temurin 17 JDK, run on Temurin 17 JRE as a non-root user, listens on `PORT` or 8080, heap sized from the container limit) and `.dockerignore`. Dockerfile only, no compose file or image registry (owner). Railway picks the Dockerfile up automatically.
+- **First administrator and branches (2026-12-04, V48):** the company site sets up a new organization's first administrator and main branch through `POST /api/provisioning/v1/first-administrator`, guarded by `PROVISIONING_API_KEY` and refused once any administrator exists; the administrator gets the usual welcome SMS with the reset link. Administrators add branches with `POST /api/admin/v1/branches` (unique names). Replaces creating the first account by hand in the database (roadmap 1.4).

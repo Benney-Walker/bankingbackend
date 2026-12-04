@@ -26,6 +26,10 @@ public class Branch {
     @Column(name = "location", nullable = false)
     private String location;
 
+    // The organization's main branch, created with the first administrator (V48). Only one.
+    @Column(name = "is_main", nullable = false)
+    private boolean main;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 

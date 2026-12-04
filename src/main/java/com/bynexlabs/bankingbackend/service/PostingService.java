@@ -6,7 +6,6 @@ import com.bynexlabs.bankingbackend.enums.AccountType;
 import com.bynexlabs.bankingbackend.enums.AmountPart;
 import com.bynexlabs.bankingbackend.enums.EntryType;
 import com.bynexlabs.bankingbackend.enums.MatchSide;
-import com.bynexlabs.bankingbackend.enums.PostingEvent;
 import com.bynexlabs.bankingbackend.exception.InternalServerError;
 import com.bynexlabs.bankingbackend.models.GLAccount;
 import com.bynexlabs.bankingbackend.models.JournalEntry;
@@ -21,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -44,23 +42,6 @@ public class PostingService {
     private final PostingRuleRepo postingRuleRepo;
 
     private final JournalEntryRepo journalEntryRepo;
-
-    /**
-     * What to post: the event, the account types the rules can match on, and the amount of each
-     * part. Parts that are zero or absent produce no lines.
-     */
-    public record Posting(PostingEvent event, AccountType primaryType, AccountType counterpartyType,
-                          Map<AmountPart, BigDecimal> amounts) {
-
-        public static Posting of(PostingEvent event, AccountType primaryType, AccountType counterpartyType) {
-            return new Posting(event, primaryType, counterpartyType, new EnumMap<>(AmountPart.class));
-        }
-
-        public Posting with(AmountPart part, BigDecimal amount) {
-            amounts.put(part, amount);
-            return this;
-        }
-    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public List<JournalEntry> post(Transaction transaction, Posting posting, LocalDateTime postedAt) {

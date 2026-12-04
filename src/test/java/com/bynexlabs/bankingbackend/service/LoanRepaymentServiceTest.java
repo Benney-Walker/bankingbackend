@@ -19,7 +19,6 @@ import com.bynexlabs.bankingbackend.models.LoanRepayment;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 import com.bynexlabs.bankingbackend.models.Transaction;
-import com.bynexlabs.bankingbackend.service.PostingService.Posting;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

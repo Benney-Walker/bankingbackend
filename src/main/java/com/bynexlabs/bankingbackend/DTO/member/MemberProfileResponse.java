@@ -1,7 +1,5 @@
 package com.bynexlabs.bankingbackend.DTO.member;
 
-import com.bynexlabs.bankingbackend.enums.AccountStatus;
-import com.bynexlabs.bankingbackend.enums.AccountType;
 import com.bynexlabs.bankingbackend.enums.MembershipStatus;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
@@ -38,16 +36,7 @@ public class MemberProfileResponse {
     private String registeredByStaffId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
-    private List<AccountSummary> accounts;
-
-    @Data
-    @AllArgsConstructor
-    @NoArgsConstructor
-    public static class AccountSummary {
-        private String accountNumber;
-        private AccountType accountType;
-        private AccountStatus status;
-    }
+    private List<MemberAccountSummary> accounts;
 
     public static MemberProfileResponse from(Member member, List<MemberAccount> accounts) {
         return MemberProfileResponse.builder()
@@ -64,7 +53,7 @@ public class MemberProfileResponse {
                 .createdAt(member.getCreatedAt())
                 .updatedAt(member.getUpdatedAt())
                 .accounts(accounts.stream()
-                        .map(a -> new AccountSummary(a.getAccountNumber(), a.getAccountType(), a.getStatus()))
+                        .map(a -> new MemberAccountSummary(a.getAccountNumber(), a.getAccountType(), a.getStatus()))
                         .toList())
                 .build();
     }

@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.loan.LoanInstallmentResponse;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanProductResponse;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanResponse;
 import com.bynexlabs.bankingbackend.Repository.AmortizationScheduleRepo;
@@ -58,7 +59,7 @@ public class LoanService {
                 loan.getPrincipalAmount().add(loan.getTotalInterest()), loan.getProcessingFee(), loan.getTermMonths(),
                 loan.getDisbursementDate(), loan.getMaturityDate(), loan.getStatus(), paid, outstanding, overdue,
                 withInstallments ? installments.stream()
-                        .map(i -> new LoanResponse.Installment(i.getInstallmentNumber(), i.getDueDate(), i.getExpectedTotal(),
+                        .map(i -> new LoanInstallmentResponse(i.getInstallmentNumber(), i.getDueDate(), i.getExpectedTotal(),
                                 i.paidTotal(), i.remaining(), i.getStatus()))
                         .toList() : null);
     }

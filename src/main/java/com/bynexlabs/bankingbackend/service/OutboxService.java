@@ -1,6 +1,7 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.Repository.OutboxEventRepo;
+import com.bynexlabs.bankingbackend.Utility.AfterCommitAction;
 import com.bynexlabs.bankingbackend.models.OutboxEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,7 +11,6 @@ import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
@@ -54,16 +54,13 @@ public class OutboxService {
                 .build());
 
         UUID outboxId = saved.getId();
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                try {
-                    outboxPublisher.publishById(outboxId);
-                } catch (RuntimeException e) {
-                    // The request has already succeeded; the retry job will send it.
-                    log.warn("Immediate publish of outbox event {} failed; it will be retried", outboxId, e);
-                }
+        TransactionSynchronizationManager.registerSynchronization(new AfterCommitAction(() -> {
+            try {
+                outboxPublisher.publishById(outboxId);
+            } catch (RuntimeException e) {
+                // The request has already succeeded; the retry job will send it.
+                log.warn("Immediate publish of outbox event {} failed; it will be retried", outboxId, e);
             }
-        });
+        }));
     }
 }

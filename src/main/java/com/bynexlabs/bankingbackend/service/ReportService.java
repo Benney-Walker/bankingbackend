@@ -1,8 +1,13 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.report.CollectorCollectionsReport;
+import com.bynexlabs.bankingbackend.DTO.report.CollectorDayRow;
+import com.bynexlabs.bankingbackend.DTO.report.CollectorSubmissionRow;
 import com.bynexlabs.bankingbackend.DTO.report.LoanPortfolioReport;
+import com.bynexlabs.bankingbackend.DTO.report.LoanPortfolioRow;
 import com.bynexlabs.bankingbackend.DTO.report.TransactionReport;
+import com.bynexlabs.bankingbackend.DTO.report.TransactionReportRow;
+import com.bynexlabs.bankingbackend.DTO.report.TransactionTypeTotal;
 import com.bynexlabs.bankingbackend.Repository.BranchRepo;
 import com.bynexlabs.bankingbackend.enums.CollectorSubmissionStatus;
 import com.bynexlabs.bankingbackend.enums.TransactionType;
@@ -48,18 +53,14 @@ public class ReportService {
     /** Replaceable in tests. */
     Clock clock = Clock.system(ZoneId.of("Africa/Accra"));
 
-    /** Which branch a report covers: null branch means every branch (administrators only). */
-    record Scope(UUID branchId, String branchName) {
-    }
-
-    Scope scope(Staff viewer, boolean viewerIsAdmin, UUID requestedBranchId) {
+    ReportScope scope(Staff viewer, boolean viewerIsAdmin, UUID requestedBranchId) {
         if (viewerIsAdmin) {
             if (requestedBranchId == null) {
-                return new Scope(null, "All branches");
+                return new ReportScope(null, "All branches");
             }
             Branch branch = branchRepo.findById(requestedBranchId)
                     .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
-            return new Scope(branch.getId(), branch.getName());
+            return new ReportScope(branch.getId(), branch.getName());
         }
         Branch own = viewer.getBranch();
         if (own == null) {
@@ -68,13 +69,13 @@ public class ReportService {
         if (requestedBranchId != null && !requestedBranchId.equals(own.getId())) {
             throw new ForbiddenException("Agents can only see their own branch's reports");
         }
-        return new Scope(own.getId(), own.getName());
+        return new ReportScope(own.getId(), own.getName());
     }
 
     @Transactional(readOnly = true)
     public TransactionReport transactions(LocalDate from, LocalDate to, UUID branchId, Staff viewer, boolean viewerIsAdmin) {
         requireRange(from, to);
-        Scope scope = scope(viewer, viewerIsAdmin, branchId);
+        ReportScope scope = scope(viewer, viewerIsAdmin, branchId);
         String sql = """
                 select to_char(t.created_at, 'YYYY-MM-DD'), cast(coalesce(m.branch, s.branch) as text), b.name,
                        t.transaction_type, count(*), coalesce(sum(t.amount), 0), coalesce(sum(t.fee_amount), 0)
@@ -91,8 +92,8 @@ public class ReportService {
                 """;
         List<Object[]> result = rows(sql, from, to, scope);
 
-        List<TransactionReport.Row> rows = new ArrayList<>();
-        Map<TransactionType, TransactionReport.TypeTotal> byType = new EnumMap<>(TransactionType.class);
+        List<TransactionReportRow> rows = new ArrayList<>();
+        Map<TransactionType, TransactionTypeTotal> byType = new EnumMap<>(TransactionType.class);
         long count = 0;
         BigDecimal amount = BigDecimal.ZERO;
         BigDecimal fees = BigDecimal.ZERO;
@@ -101,9 +102,9 @@ public class ReportService {
             long n = number(r[4]).longValue();
             BigDecimal sum = decimal(r[5]);
             BigDecimal fee = decimal(r[6]);
-            rows.add(new TransactionReport.Row(LocalDate.parse((String) r[0]), uuid(r[1]), (String) r[2], type, n, sum, fee));
-            byType.merge(type, new TransactionReport.TypeTotal(type, n, sum, fee), (a, b) ->
-                    new TransactionReport.TypeTotal(type, a.count() + b.count(), a.amount().add(b.amount()), a.fees().add(b.fees())));
+            rows.add(new TransactionReportRow(LocalDate.parse((String) r[0]), uuid(r[1]), (String) r[2], type, n, sum, fee));
+            byType.merge(type, new TransactionTypeTotal(type, n, sum, fee), (a, b) ->
+                    new TransactionTypeTotal(type, a.count() + b.count(), a.amount().add(b.amount()), a.fees().add(b.fees())));
             count += n;
             amount = amount.add(sum);
             fees = fees.add(fee);
@@ -116,7 +117,7 @@ public class ReportService {
     public CollectorCollectionsReport collectorCollections(LocalDate from, LocalDate to, UUID branchId, Staff viewer,
                                                            boolean viewerIsAdmin) {
         requireRange(from, to);
-        Scope scope = scope(viewer, viewerIsAdmin, branchId);
+        ReportScope scope = scope(viewer, viewerIsAdmin, branchId);
         String daySql = """
                 select to_char(t.created_at, 'YYYY-MM-DD'), s.staff_id, s.first_name || ' ' || s.last_name, b.name,
                        count(*) filter (where t.status = 'COMPLETED'),
@@ -132,11 +133,11 @@ public class ReportService {
                 group by 1, 2, 3, 4
                 order by 1, 4, 3
                 """;
-        List<CollectorCollectionsReport.Day> days = new ArrayList<>();
+        List<CollectorDayRow> days = new ArrayList<>();
         BigDecimal collected = BigDecimal.ZERO;
         for (Object[] r : rows(daySql, from, to, scope)) {
             BigDecimal amount = decimal(r[5]);
-            days.add(new CollectorCollectionsReport.Day(LocalDate.parse((String) r[0]), (String) r[1], (String) r[2],
+            days.add(new CollectorDayRow(LocalDate.parse((String) r[0]), (String) r[1], (String) r[2],
                     (String) r[3], number(r[4]).longValue(), amount, number(r[6]).longValue(), decimal(r[7])));
             collected = collected.add(amount);
         }
@@ -154,7 +155,7 @@ public class ReportService {
 
                 order by cs.submitted_at
                 """;
-        List<CollectorCollectionsReport.Submission> submissions = new ArrayList<>();
+        List<CollectorSubmissionRow> submissions = new ArrayList<>();
         BigDecimal expected = BigDecimal.ZERO;
         BigDecimal counted = BigDecimal.ZERO;
         BigDecimal surplus = BigDecimal.ZERO;
@@ -162,7 +163,7 @@ public class ReportService {
             BigDecimal exp = decimal(r[5]);
             BigDecimal cnt = r[7] == null ? null : decimal(r[7]);
             BigDecimal over = r[8] == null ? BigDecimal.ZERO : decimal(r[8]);
-            submissions.add(new CollectorCollectionsReport.Submission(LocalDateTime.parse((String) r[0], MINUTE),
+            submissions.add(new CollectorSubmissionRow(LocalDateTime.parse((String) r[0], MINUTE),
                     (String) r[1], (String) r[2], (String) r[3], number(r[4]).intValue(), exp, number(r[6]).intValue(),
                     cnt, over, CollectorSubmissionStatus.valueOf((String) r[9]), (String) r[10],
                     r[11] == null ? null : LocalDateTime.parse((String) r[11], MINUTE)));
@@ -176,7 +177,7 @@ public class ReportService {
 
     @Transactional(readOnly = true)
     public LoanPortfolioReport loanPortfolio(UUID branchId, Staff viewer, boolean viewerIsAdmin) {
-        Scope scope = scope(viewer, viewerIsAdmin, branchId);
+        ReportScope scope = scope(viewer, viewerIsAdmin, branchId);
         String sql = """
                 select cast(l.id as text), cast(m.id as text), m.first_name || ' ' || m.last_name, b.name, p.name,
                        to_char(l.disbursement_date, 'YYYY-MM-DD'), l.principal_amount, l.principal_amount + l.total_interest,
@@ -204,7 +205,7 @@ public class ReportService {
         @SuppressWarnings("unchecked")
         List<Object[]> result = query.getResultList();
 
-        List<LoanPortfolioReport.Loan> loans = new ArrayList<>();
+        List<LoanPortfolioRow> loans = new ArrayList<>();
         int overdueLoans = 0;
         BigDecimal lent = BigDecimal.ZERO;
         BigDecimal outstanding = BigDecimal.ZERO;
@@ -213,7 +214,7 @@ public class ReportService {
             BigDecimal amount = decimal(r[6]);
             BigDecimal left = decimal(r[9]);
             BigDecimal late = decimal(r[10]);
-            loans.add(new LoanPortfolioReport.Loan(uuid(r[0]), uuid(r[1]), (String) r[2], (String) r[3], (String) r[4],
+            loans.add(new LoanPortfolioRow(uuid(r[0]), uuid(r[1]), (String) r[2], (String) r[3], (String) r[4],
                     LocalDate.parse((String) r[5]), amount, decimal(r[7]), decimal(r[8]), left, late,
                     r[11] == null ? null : LocalDate.parse((String) r[11])));
             lent = lent.add(amount);
@@ -227,7 +228,7 @@ public class ReportService {
                 loans.size(), overdueLoans, lent, outstanding, overdue);
     }
 
-    private List<Object[]> rows(String sql, LocalDate from, LocalDate to, Scope scope) {
+    private List<Object[]> rows(String sql, LocalDate from, LocalDate to, ReportScope scope) {
         Query query = entityManager.createNativeQuery(sql)
                 .setParameter("from", from.atStartOfDay())
                 .setParameter("to", to.plusDays(1).atStartOfDay());

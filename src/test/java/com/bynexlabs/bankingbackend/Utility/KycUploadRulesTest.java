@@ -20,19 +20,19 @@ class KycUploadRulesTest {
 
     @Test
     void acceptsJpeg() {
-        assertThat(KycUploadRules.validate(file("id.jpg", "image/jpeg", JPEG))).isEqualTo(KycUploadRules.ImageType.JPEG);
+        assertThat(KycUploadRules.validate(file("id.jpg", "image/jpeg", JPEG))).isEqualTo(KycImageType.JPEG);
     }
 
     @Test
     void acceptsPng() {
-        assertThat(KycUploadRules.validate(file("id.png", "image/png", PNG))).isEqualTo(KycUploadRules.ImageType.PNG);
+        assertThat(KycUploadRules.validate(file("id.png", "image/png", PNG))).isEqualTo(KycImageType.PNG);
     }
 
     @Test
     void contentDecidesNotTheNameOrHeader() {
         // A real PNG sent with a misleading name and Content-Type is still a PNG.
         assertThat(KycUploadRules.validate(file("id.pdf", "application/octet-stream", PNG)))
-                .isEqualTo(KycUploadRules.ImageType.PNG);
+                .isEqualTo(KycImageType.PNG);
     }
 
     @Test
@@ -55,7 +55,7 @@ class KycUploadRulesTest {
     void exactlyFiveMegabytesIsAllowedOneByteMoreIsNot() {
         byte[] fiveMb = new byte[(int) KycUploadRules.MAX_SIZE_BYTES];
         System.arraycopy(JPEG, 0, fiveMb, 0, JPEG.length);
-        assertThat(KycUploadRules.validate(file("id.jpg", "image/jpeg", fiveMb))).isEqualTo(KycUploadRules.ImageType.JPEG);
+        assertThat(KycUploadRules.validate(file("id.jpg", "image/jpeg", fiveMb))).isEqualTo(KycImageType.JPEG);
 
         byte[] tooBig = new byte[(int) KycUploadRules.MAX_SIZE_BYTES + 1];
         System.arraycopy(JPEG, 0, tooBig, 0, JPEG.length);

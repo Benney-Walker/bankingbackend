@@ -31,22 +31,22 @@ class LoanRulesTest {
     // The installments add up exactly; the last one carries the rounding.
     @Test
     void installmentsAddUpAndTheLastCarriesTheRounding() {
-        List<LoanRules.Installment> plan = LoanRules.schedule(new BigDecimal("1000"), new BigDecimal("50"), 3, LocalDate.of(2026, 11, 10));
+        List<PlannedInstallment> plan = LoanRules.schedule(new BigDecimal("1000"), new BigDecimal("50"), 3, LocalDate.of(2026, 11, 10));
 
-        assertThat(plan).extracting(LoanRules.Installment::principal).usingElementComparator(BigDecimal::compareTo)
+        assertThat(plan).extracting(PlannedInstallment::principal).usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("333.33"), new BigDecimal("333.33"), new BigDecimal("333.34"));
-        assertThat(plan).extracting(LoanRules.Installment::interest).usingElementComparator(BigDecimal::compareTo)
+        assertThat(plan).extracting(PlannedInstallment::interest).usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("16.66"), new BigDecimal("16.66"), new BigDecimal("16.68"));
-        assertThat(plan).extracting(LoanRules.Installment::dueDate)
+        assertThat(plan).extracting(PlannedInstallment::dueDate)
                 .containsExactly(LocalDate.of(2026, 12, 10), LocalDate.of(2027, 1, 10), LocalDate.of(2027, 2, 10));
     }
 
     // Owner decision 2026-11-24: same day each month; a shorter month uses its last day.
     @Test
     void dueDateFallsBackToTheLastDayOfAShortMonth() {
-        List<LoanRules.Installment> plan = LoanRules.schedule(new BigDecimal("300"), BigDecimal.ZERO, 3, LocalDate.of(2027, 1, 31));
+        List<PlannedInstallment> plan = LoanRules.schedule(new BigDecimal("300"), BigDecimal.ZERO, 3, LocalDate.of(2027, 1, 31));
 
-        assertThat(plan).extracting(LoanRules.Installment::dueDate)
+        assertThat(plan).extracting(PlannedInstallment::dueDate)
                 .containsExactly(LocalDate.of(2027, 2, 28), LocalDate.of(2027, 3, 31), LocalDate.of(2027, 4, 30));
     }
 
@@ -62,13 +62,13 @@ class LoanRulesTest {
     void partPaymentSplitsInTheInstallmentsRatio() {
         AmortizationSchedule installment = installment("40", "10");
 
-        LoanRules.Split first = LoanRules.split(installment, new BigDecimal("25"));
+        InstallmentSplit first = LoanRules.split(installment, new BigDecimal("25"));
         assertThat(first.principal()).isEqualByComparingTo("20");
         assertThat(first.interest()).isEqualByComparingTo("5");
 
         installment.setPaidPrincipal(first.principal());
         installment.setPaidInterest(first.interest());
-        LoanRules.Split rest = LoanRules.split(installment, new BigDecimal("25"));
+        InstallmentSplit rest = LoanRules.split(installment, new BigDecimal("25"));
         assertThat(rest.principal()).isEqualByComparingTo("20");
         assertThat(rest.interest()).isEqualByComparingTo("5");
     }
@@ -79,7 +79,7 @@ class LoanRulesTest {
         AmortizationSchedule installment = installment("333.34", "16.68");
         BigDecimal[] takes = {new BigDecimal("0.07"), new BigDecimal("123.45"), new BigDecimal("0.01"), new BigDecimal("226.49")};
         for (BigDecimal take : takes) {
-            LoanRules.Split split = LoanRules.split(installment, take);
+            InstallmentSplit split = LoanRules.split(installment, take);
             assertThat(split.principal().add(split.interest())).isEqualByComparingTo(take);
             assertThat(split.principal().signum()).isGreaterThanOrEqualTo(0);
             assertThat(split.interest().signum()).isGreaterThanOrEqualTo(0);

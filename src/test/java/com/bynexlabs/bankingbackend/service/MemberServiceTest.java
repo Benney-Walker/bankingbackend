@@ -92,13 +92,14 @@ class MemberServiceTest {
     }
 
     // SHARES is created automatically for every member, so it can't be the selected account.
+    // Bad input is refused before the branch is looked up.
     @ParameterizedTest
     @ValueSource(strings = {"SHARES", "FIXED_DEPOSIT", "savingz"})
     void rejectsAccountTypeOtherThanSavingsOrCurrentBeforeAnyDatabaseWork(String accountType) {
         assertThatThrownBy(() -> memberService.registerNewMember(registration(accountType), registrar))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Account type must be SAVINGS or CURRENT");
-        verifyNoInteractions(memberRepository, outboxService, auditLogService);
+        verifyNoInteractions(memberRepository, outboxService, auditLogService, branchService);
     }
 
     @Test
@@ -109,7 +110,7 @@ class MemberServiceTest {
         assertThatThrownBy(() -> memberService.registerNewMember(details, registrar))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Invalid phone number");
-        verifyNoInteractions(memberRepository, outboxService, auditLogService);
+        verifyNoInteractions(memberRepository, outboxService, auditLogService, branchService);
     }
 
     @Test
@@ -120,7 +121,7 @@ class MemberServiceTest {
         assertThatThrownBy(() -> memberService.registerNewMember(details, registrar))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Invalid date of birth; expected yyyy-MM-dd");
-        verifyNoInteractions(memberRepository, outboxService, auditLogService);
+        verifyNoInteractions(memberRepository, outboxService, auditLogService, branchService);
     }
 
     @Test

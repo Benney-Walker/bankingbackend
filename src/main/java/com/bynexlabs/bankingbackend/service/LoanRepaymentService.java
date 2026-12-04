@@ -5,6 +5,7 @@ import com.bynexlabs.bankingbackend.Repository.LoanAccountRepo;
 import com.bynexlabs.bankingbackend.Repository.LoanRepaymentRepo;
 import com.bynexlabs.bankingbackend.Repository.MemberAccountRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
+import com.bynexlabs.bankingbackend.Utility.InstallmentSplit;
 import com.bynexlabs.bankingbackend.Utility.LoanRules;
 import com.bynexlabs.bankingbackend.enums.AccountStatus;
 import com.bynexlabs.bankingbackend.enums.AmountPart;
@@ -19,7 +20,6 @@ import com.bynexlabs.bankingbackend.models.LoanAccount;
 import com.bynexlabs.bankingbackend.models.LoanRepayment;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 import com.bynexlabs.bankingbackend.models.Transaction;
-import com.bynexlabs.bankingbackend.service.PostingService.Posting;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -109,7 +109,7 @@ public class LoanRepaymentService {
 
     private void takeInstallment(LoanAccount loan, AmortizationSchedule installment, MemberAccount account,
                                  BigDecimal take, String key, LocalDateTime now) {
-        LoanRules.Split split = LoanRules.split(installment, take);
+        InstallmentSplit split = LoanRules.split(installment, take);
         account.setCurrentBalance(account.getCurrentBalance().subtract(take));
         account.setAvailableBalance(account.getAvailableBalance().subtract(take));
         Transaction transaction = transactionService.record(Transaction.builder()

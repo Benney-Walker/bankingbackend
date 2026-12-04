@@ -8,9 +8,5 @@ import java.util.List;
  * normal side (debit for assets and expenses, credit for liabilities, equity and revenue), so
  * a positive number is the usual case. balanced is false only if the ledger is broken.
  */
-public record TrialBalanceResponse(List<Line> accounts, BigDecimal totalDebits, BigDecimal totalCredits, boolean balanced) {
-
-    public record Line(String accountCode, String name, String category,
-                       BigDecimal totalDebits, BigDecimal totalCredits, BigDecimal balance) {
-    }
+public record TrialBalanceResponse(List<TrialBalanceLine> accounts, BigDecimal totalDebits, BigDecimal totalCredits, boolean balanced) {
 }

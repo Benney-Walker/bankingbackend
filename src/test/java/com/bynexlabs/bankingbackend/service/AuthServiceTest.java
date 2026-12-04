@@ -65,7 +65,7 @@ class AuthServiceTest {
     @Test
     void staffRefreshReturnsANewAccessAndRefreshToken() {
         when(sessionService.rotate(eq("refresh-token"), any(), any()))
-                .thenReturn(new SessionService.Rotation("900105", List.of(Roles.AGENT), "next-refresh"));
+                .thenReturn(new SessionRotation("900105", List.of(Roles.AGENT), "next-refresh"));
         when(jwtUtility.generateAccessToken("900105", List.of("AGENT"))).thenReturn("new-access");
 
         TokenResponse response = authService.refreshStaffAccessToken(new RefreshRequest("refresh-token"));
@@ -89,9 +89,9 @@ class AuthServiceTest {
     @SuppressWarnings("unchecked")
     void staffRefreshOnlyAllowsNonCollectorsAndCollectorRefreshOnlyCollectors() {
         when(sessionService.rotate(eq("staff-token"), any(), any()))
-                .thenReturn(new SessionService.Rotation("900105", List.of(Roles.AGENT), "a"));
+                .thenReturn(new SessionRotation("900105", List.of(Roles.AGENT), "a"));
         when(sessionService.rotate(eq("collector-token"), any(), any()))
-                .thenReturn(new SessionService.Rotation("900110", List.of(Roles.COLLECTOR), "b"));
+                .thenReturn(new SessionRotation("900110", List.of(Roles.COLLECTOR), "b"));
 
         authService.refreshStaffAccessToken(new RefreshRequest("staff-token"));
         authService.refreshCollectorAccessToken(new RefreshRequest("collector-token"));
@@ -245,7 +245,7 @@ class AuthServiceTest {
         RefreshRequest request = new RefreshRequest("collector-token");
         request.setDeviceId("phone-1");
         when(sessionService.rotate(eq("collector-token"), any(), eq("phone-1")))
-                .thenReturn(new SessionService.Rotation("900110", List.of(Roles.COLLECTOR), "next"));
+                .thenReturn(new SessionRotation("900110", List.of(Roles.COLLECTOR), "next"));
 
         assertThat(authService.refreshCollectorAccessToken(request).refreshToken()).isEqualTo("next");
     }

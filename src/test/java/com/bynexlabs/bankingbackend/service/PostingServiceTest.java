@@ -12,7 +12,6 @@ import com.bynexlabs.bankingbackend.models.GLAccount;
 import com.bynexlabs.bankingbackend.models.JournalEntry;
 import com.bynexlabs.bankingbackend.models.PostingRule;
 import com.bynexlabs.bankingbackend.models.Transaction;
-import com.bynexlabs.bankingbackend.service.PostingService.Posting;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;

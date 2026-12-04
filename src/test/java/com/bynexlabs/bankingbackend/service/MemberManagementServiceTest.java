@@ -2,6 +2,7 @@ package com.bynexlabs.bankingbackend.service;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.PageRequest;
+import com.bynexlabs.bankingbackend.DTO.member.MemberAccountSummary;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageImpl;
@@ -111,10 +112,10 @@ class MemberManagementServiceTest {
 
         assertThat(profile.getOccupation()).isEqualTo("Trader");
         assertThat(profile.getAccounts())
-                .extracting(MemberProfileResponse.AccountSummary::getAccountNumber)
+                .extracting(MemberAccountSummary::getAccountNumber)
                 .containsExactly("1004212345", "1004312346");
         assertThat(profile.getAccounts())
-                .extracting(MemberProfileResponse.AccountSummary::getAccountType)
+                .extracting(MemberAccountSummary::getAccountType)
                 .containsExactly(AccountType.SHARES, AccountType.SAVINGS);
     }
 
@@ -205,7 +206,7 @@ class MemberManagementServiceTest {
         assertThat(row.getBranchName()).isEqualTo("Tarkwa");
         assertThat(row.getBranchId()).isEqualTo(tarkwa.getId());
         assertThat(row.getMembershipStatus()).isEqualTo(MembershipStatus.ACTIVE);
-        assertThat(row.getAccounts()).extracting(MemberProfileResponse.AccountSummary::getAccountNumber)
+        assertThat(row.getAccounts()).extracting(MemberAccountSummary::getAccountNumber)
                 .containsExactly("1004312346");
     }
 

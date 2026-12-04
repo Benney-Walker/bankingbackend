@@ -70,10 +70,6 @@ public class SessionService {
     /** Replaceable in tests. */
     Clock clock = Clock.systemUTC();
 
-    /** A new refresh token and the staff member it belongs to, for issuing the access token. */
-    public record Rotation(String staffId, List<Roles> roles, String refreshToken) {
-    }
-
     /** Starts a session at login and returns its first refresh token. */
     @Transactional
     public String startSession(Staff staff) {
@@ -97,13 +93,13 @@ public class SessionService {
      * Revocations made here are kept even though the call fails with 401.
      */
     @Transactional(noRollbackFor = UnauthorizedException.class)
-    public Rotation rotate(String rawToken, Predicate<List<Roles>> allowed) {
+    public SessionRotation rotate(String rawToken, Predicate<List<Roles>> allowed) {
         return rotate(rawToken, allowed, null);
     }
 
     /** As above; a session bound to a phone refreshes only when that phone's {@code deviceId} is sent. */
     @Transactional(noRollbackFor = UnauthorizedException.class)
-    public Rotation rotate(String rawToken, Predicate<List<Roles>> allowed, String deviceId) {
+    public SessionRotation rotate(String rawToken, Predicate<List<Roles>> allowed, String deviceId) {
         RefreshToken token = refreshTokenRepo.lockByTokenHash(hash(rawToken))
                 .orElseThrow(() -> new UnauthorizedException(INVALID));
         Instant now = clock.instant();
@@ -145,7 +141,7 @@ public class SessionService {
 
         token.setReplacedAt(now);
         String next = issue(staff, token.getFamilyId(), token.getId(), token.getExpiresAt(), now, token.getDeviceId());
-        return new Rotation(staff.getStaffId(), roles, next);
+        return new SessionRotation(staff.getStaffId(), roles, next);
     }
 
     /** Logout: ends the session the token belongs to. Unknown or used-up tokens are ignored. */

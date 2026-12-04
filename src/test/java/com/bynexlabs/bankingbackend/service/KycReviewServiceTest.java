@@ -176,7 +176,7 @@ class KycReviewServiceTest {
         when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(AGENT_ID, "kyc/m/doc.png")));
         when(storageService.downloadKycDocument("kyc/m/doc.png")).thenReturn(new byte[]{9, 9});
 
-        KycService.KycDocumentRef document = kycService.findDocumentForViewer(memberId, AGENT_ID, false);
+        KycDocumentRef document = kycService.findDocumentForViewer(memberId, AGENT_ID, false);
         byte[] content = kycService.downloadDocument(document);
 
         assertThat(document.contentType()).isEqualTo("image/png");

@@ -66,7 +66,7 @@ class AsyncServiceKycTest {
         byte[] document = {1, 2, 3};
         ExtractedIdDocument extracted = new ExtractedIdDocument(Map.of());
         when(kycService.startAutomatedVerification(recordId))
-                .thenReturn(Optional.of(new KycService.VerificationTask(recordId, key)));
+                .thenReturn(Optional.of(new KycVerificationTask(recordId, key)));
         when(storageService.downloadKycDocument(key)).thenReturn(document);
         when(ocrService.extractIdDocument(document)).thenReturn(extracted);
 
@@ -89,7 +89,7 @@ class AsyncServiceKycTest {
     @Test
     void storageOrOcrFailureGoesToManualReview() {
         when(kycService.startAutomatedVerification(recordId))
-                .thenReturn(Optional.of(new KycService.VerificationTask(recordId, key)));
+                .thenReturn(Optional.of(new KycVerificationTask(recordId, key)));
         when(storageService.downloadKycDocument(key)).thenThrow(SdkClientException.create("R2 unreachable"));
 
         asyncService.processKycVerification(event());

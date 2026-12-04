@@ -105,7 +105,7 @@ class SessionServiceTest {
     void refreshSwapsTheTokenKeepingFamilyAndExpiry() {
         RefreshToken old = token("old", null, null);
 
-        SessionService.Rotation rotation = service.rotate("old", roles -> true);
+        SessionRotation rotation = service.rotate("old", roles -> true);
 
         assertThat(old.getReplacedAt()).isEqualTo(NOW);
         RefreshToken next = savedToken();

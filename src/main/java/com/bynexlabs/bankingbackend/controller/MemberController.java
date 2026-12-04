@@ -11,6 +11,7 @@ import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.enums.MembershipStatus;
 import com.bynexlabs.bankingbackend.enums.Roles;
 import com.bynexlabs.bankingbackend.models.Staff;
+import com.bynexlabs.bankingbackend.service.KycDocumentRef;
 import com.bynexlabs.bankingbackend.service.KycService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
@@ -106,7 +107,7 @@ public class MemberController {
 
     @GetMapping("/v1/kyc-document/{memberId}")
     public ResponseEntity<byte[]> getKycDocument(@PathVariable UUID memberId) {
-        KycService.KycDocumentRef document = kycService.findDocumentForViewer(
+        KycDocumentRef document = kycService.findDocumentForViewer(
                 memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.ADMINISTRATOR));
         byte[] content = kycService.downloadDocument(document);
         return ResponseEntity.ok()

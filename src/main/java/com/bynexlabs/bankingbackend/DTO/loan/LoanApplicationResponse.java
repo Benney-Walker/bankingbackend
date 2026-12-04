@@ -18,10 +18,7 @@ public record LoanApplicationResponse(UUID id, UUID memberId, String memberName,
                                       Integer termMonths, BigDecimal approvedAmount, String purpose,
                                       ApplicationStatus status, String rejectionReason, String appliedBy,
                                       String reviewedBy, LocalDateTime createdAt, LocalDateTime reviewedAt,
-                                      List<Guarantor> guarantors, UUID loanId) {
-
-    public record Guarantor(UUID memberId, String name) {
-    }
+                                      List<LoanGuarantorResponse> guarantors, UUID loanId) {
 
     public static LoanApplicationResponse from(LoanApplication application, List<LoanGuarantor> guarantors, UUID loanId) {
         var member = application.getMember();
@@ -35,7 +32,7 @@ public record LoanApplicationResponse(UUID id, UUID memberId, String memberName,
                 application.getReviewedBy() == null ? null : application.getReviewedBy().getStaffId(),
                 application.getCreatedAt(), application.getReviewedAt(),
                 guarantors == null ? null : guarantors.stream()
-                        .map(g -> new Guarantor(g.getMember().getId(),
+                        .map(g -> new LoanGuarantorResponse(g.getMember().getId(),
                                 g.getMember().getFirstName() + " " + g.getMember().getLastName()))
                         .toList(),
                 loanId);

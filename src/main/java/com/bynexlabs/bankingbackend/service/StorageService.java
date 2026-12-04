@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
-import com.bynexlabs.bankingbackend.Utility.KycUploadRules;
+import com.bynexlabs.bankingbackend.Utility.KycImageType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -27,7 +27,7 @@ public class StorageService {
 
     // The extension and content type come from the validated file contents (KycUploadRules),
     // never from the client-supplied name or header.
-    public String uploadKycDocument(MultipartFile file, UUID memberId, KycUploadRules.ImageType imageType) throws IOException {
+    public String uploadKycDocument(MultipartFile file, UUID memberId, KycImageType imageType) throws IOException {
         String objectKey = "kyc/" + memberId.toString() + "/" + UUID.randomUUID() + imageType.extension();
 
         PutObjectRequest putOb = PutObjectRequest.builder()

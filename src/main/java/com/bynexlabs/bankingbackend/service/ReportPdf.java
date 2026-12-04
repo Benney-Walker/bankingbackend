@@ -1,9 +1,14 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.report.CollectorCollectionsReport;
+import com.bynexlabs.bankingbackend.DTO.report.CollectorDayRow;
+import com.bynexlabs.bankingbackend.DTO.report.CollectorSubmissionRow;
 import com.bynexlabs.bankingbackend.DTO.report.LoanPortfolioReport;
+import com.bynexlabs.bankingbackend.DTO.report.LoanPortfolioRow;
 import com.bynexlabs.bankingbackend.DTO.report.ReportRow;
 import com.bynexlabs.bankingbackend.DTO.report.TransactionReport;
+import com.bynexlabs.bankingbackend.DTO.report.TransactionReportRow;
+import com.bynexlabs.bankingbackend.DTO.report.TransactionTypeTotal;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
@@ -55,13 +60,13 @@ public class ReportPdf {
     public byte[] transactions(TransactionReport report) {
         List<ReportRow> rows = new ArrayList<>();
         rows.add(ReportRow.header("Date", "Branch", "Type", "Count", "Amount (GHS)", "Fees (GHS)"));
-        for (TransactionReport.Row r : report.rows()) {
+        for (TransactionReportRow r : report.rows()) {
             rows.add(ReportRow.row(day(r.date()), r.branchName(), label(r.type().name()), String.valueOf(r.count()),
                     money(r.amount()), money(r.fees())));
         }
         rows.add(ReportRow.section("Totals by type"));
         rows.add(ReportRow.header("Type", "", "", "Count", "Amount (GHS)", "Fees (GHS)"));
-        for (TransactionReport.TypeTotal t : report.totals()) {
+        for (TransactionTypeTotal t : report.totals()) {
             rows.add(ReportRow.row(label(t.type().name()), "", "", String.valueOf(t.count()), money(t.amount()), money(t.fees())));
         }
         rows.add(ReportRow.total("All transactions", "", "", String.valueOf(report.count()), money(report.amount()),
@@ -73,7 +78,7 @@ public class ReportPdf {
         List<ReportRow> rows = new ArrayList<>();
         rows.add(ReportRow.section("Payments recorded"));
         rows.add(ReportRow.header("Date", "Collector", "Branch", "Payments", "Amount (GHS)", "Failed", "Failed (GHS)"));
-        for (CollectorCollectionsReport.Day d : report.days()) {
+        for (CollectorDayRow d : report.days()) {
             rows.add(ReportRow.row(day(d.date()), d.collectorName() + " (" + d.collectorStaffId() + ")", d.branchName(),
                     String.valueOf(d.payments()), money(d.amount()), String.valueOf(d.failedPayments()), money(d.failedAmount())));
         }
@@ -81,7 +86,7 @@ public class ReportPdf {
         rows.add(ReportRow.section("Daily submissions"));
         rows.add(ReportRow.header("Submitted", "Collector", "Status", "Payments", "Expected (GHS)", "Counted (GHS)",
                 "Surplus (GHS)", "Approved by"));
-        for (CollectorCollectionsReport.Submission s : report.submissions()) {
+        for (CollectorSubmissionRow s : report.submissions()) {
             rows.add(ReportRow.row(s.submittedAt().format(MINUTE), s.collectorName() + " (" + s.collectorStaffId() + ")",
                     label(s.status().name()), String.valueOf(s.payments()), money(s.expected()),
                     s.counted() == null ? "" : money(s.counted()), money(s.surplus()),
@@ -96,7 +101,7 @@ public class ReportPdf {
         List<ReportRow> rows = new ArrayList<>();
         rows.add(ReportRow.header("Member", "Product", "Paid out", "Amount (GHS)", "To repay (GHS)", "Paid (GHS)",
                 "Outstanding (GHS)", "Overdue (GHS)"));
-        for (LoanPortfolioReport.Loan l : report.loans()) {
+        for (LoanPortfolioRow l : report.loans()) {
             rows.add(ReportRow.row(l.memberName(), l.productName(), day(l.disbursementDate()), money(l.amount()),
                     money(l.totalToRepay()), money(l.paid()), money(l.outstanding()), money(l.overdue())));
         }

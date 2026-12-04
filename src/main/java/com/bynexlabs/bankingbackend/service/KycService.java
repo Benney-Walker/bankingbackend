@@ -7,6 +7,8 @@ import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.KycVerificationEvent;
 import com.bynexlabs.bankingbackend.Repository.MemberKycRecordRepo;
 import com.bynexlabs.bankingbackend.Repository.MemberRepository;
+import com.bynexlabs.bankingbackend.Utility.AfterCommitAction;
+import com.bynexlabs.bankingbackend.Utility.KycImageType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.Utility.KycUploadRules;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
@@ -33,7 +35,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -79,10 +80,6 @@ public class KycService {
 
     private static final float CONFIDENCE_THRESHOLD = 85.0f; // 85% confidence required
 
-    /** What the OCR step needs from a KYC record. */
-    public record VerificationTask(UUID kycRecordId, String documentKey) {
-    }
-
     /**
      * First submission, or re-upload after a rejection. Owner rules (D8, 2026-11-07): one KYC record
      * per member; no re-upload unless a manual review rejected the document, and then only by the
@@ -98,7 +95,7 @@ public class KycService {
         KycDocumentType type = parseDocumentType(documentType);
         String normalizedIdNumber = normalizeIdNumber(idNumber);
         IdNumberRules.requireValidFormat(type, normalizedIdNumber);
-        KycUploadRules.ImageType imageType = KycUploadRules.validate(file);
+        KycImageType imageType = KycUploadRules.validate(file);
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
         if (kycRepository.existsByIdNumberAndMember_IdNot(normalizedIdNumber, memberId)) {
@@ -179,7 +176,7 @@ public class KycService {
         }
     }
 
-    private String upload(MultipartFile file, UUID memberId, KycUploadRules.ImageType imageType) {
+    private String upload(MultipartFile file, UUID memberId, KycImageType imageType) {
         try {
             return storageService.uploadKycDocument(file, memberId, imageType);
         } catch (IOException e) {
@@ -190,16 +187,13 @@ public class KycService {
     // R2 isn't part of the database transaction, so the replaced file is removed only after the
     // new record has committed. If deletion fails, the cost is an unused private file, logged.
     private void deleteAfterCommit(String objectKey) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                try {
-                    storageService.deleteKycDocument(objectKey);
-                } catch (RuntimeException e) {
-                    log.warn("Could not delete replaced KYC document {}", objectKey, e);
-                }
+        TransactionSynchronizationManager.registerSynchronization(new AfterCommitAction(() -> {
+            try {
+                storageService.deleteKycDocument(objectKey);
+            } catch (RuntimeException e) {
+                log.warn("Could not delete replaced KYC document {}", objectKey, e);
             }
-        });
+        }));
     }
 
     /** Owner rule (2026-11-07): only an ADMINISTRATOR approves or rejects KYC manually. */
@@ -267,10 +261,6 @@ public class KycService {
     // registered. Approving and rejecting stays administrator-only (above).
 
     static final int MAX_PAGE_SIZE = 100;
-
-    /** Where a viewer may fetch a document from; the object key never leaves the backend. */
-    public record KycDocumentRef(UUID memberId, String objectKey, String contentType) {
-    }
 
     @Transactional(readOnly = true)
     public PagedModel<KycRecordResponse> listForReview(String status, int page, int size,
@@ -348,7 +338,7 @@ public class KycService {
     // ----- Automated verification steps (see class comment) -----
 
     @Transactional(readOnly = true)
-    public Optional<VerificationTask> startAutomatedVerification(UUID kycRecordId) {
+    public Optional<KycVerificationTask> startAutomatedVerification(UUID kycRecordId) {
         // With the outbox the record is always committed before its message is sent, so a
         // missing record is unexpected: throwing lets the message retry and then dead-letter.
         MemberKycRecord record = kycRepository.findById(kycRecordId)
@@ -357,7 +347,7 @@ public class KycService {
             log.info("KYC record {} is already {}; skipping automated verification", kycRecordId, record.getStatus());
             return Optional.empty();
         }
-        return Optional.of(new VerificationTask(record.getId(), extractKeyFromUrl(record.getDocumentUrl())));
+        return Optional.of(new KycVerificationTask(record.getId(), extractKeyFromUrl(record.getDocumentUrl())));
     }
 
     @Transactional

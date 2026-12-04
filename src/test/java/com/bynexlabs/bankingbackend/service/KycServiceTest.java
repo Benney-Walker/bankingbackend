@@ -6,10 +6,10 @@ import com.bynexlabs.bankingbackend.DTO.ocr.IdDocumentField;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.KycVerificationEvent;
 import com.bynexlabs.bankingbackend.Repository.MemberKycRecordRepo;
 import com.bynexlabs.bankingbackend.Repository.MemberRepository;
+import com.bynexlabs.bankingbackend.Utility.KycImageType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
-import com.bynexlabs.bankingbackend.Utility.KycUploadRules;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
@@ -185,7 +185,7 @@ class KycServiceTest {
     @Test
     void firstSubmissionStoresAPendingRecordAndQueuesVerificationThroughTheOutbox() throws Exception {
         when(memberRepository.findById(memberId)).thenReturn(Optional.of(member(registrar)));
-        when(storageService.uploadKycDocument(file, memberId, KycUploadRules.ImageType.JPEG))
+        when(storageService.uploadKycDocument(file, memberId, KycImageType.JPEG))
                 .thenReturn("kyc/" + memberId + "/x.jpg");
         givenSaveAndFlushAssignsId();
 
@@ -208,7 +208,7 @@ class KycServiceTest {
     @Test
     void simultaneousFirstSubmissionHittingTheConstraintIsAConflict() throws Exception {
         when(memberRepository.findById(memberId)).thenReturn(Optional.of(member(registrar)));
-        when(storageService.uploadKycDocument(file, memberId, KycUploadRules.ImageType.JPEG)).thenReturn("kyc/k.jpg");
+        when(storageService.uploadKycDocument(file, memberId, KycImageType.JPEG)).thenReturn("kyc/k.jpg");
         when(kycRepository.saveAndFlush(any(MemberKycRecord.class)))
                 .thenThrow(new DataIntegrityViolationException("uq_member_kyc_records_member"));
 
@@ -291,7 +291,7 @@ class KycServiceTest {
         when(memberRepository.findById(memberId)).thenReturn(Optional.of(member(registrar)));
         when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(rejected));
         when(kycRepository.lockById(recordId)).thenReturn(Optional.of(rejected));
-        when(storageService.uploadKycDocument(file, memberId, KycUploadRules.ImageType.JPEG))
+        when(storageService.uploadKycDocument(file, memberId, KycImageType.JPEG))
                 .thenReturn("kyc/" + memberId + "/new.jpg");
         givenSaveAndFlushAssignsId();
 
@@ -327,7 +327,7 @@ class KycServiceTest {
         when(kycRepository.findById(recordId)).thenReturn(Optional.of(record(KycStatus.PENDING)));
 
         assertThat(kycService.startAutomatedVerification(recordId))
-                .contains(new KycService.VerificationTask(recordId, "kyc/" + memberId + "/old.jpg"));
+                .contains(new KycVerificationTask(recordId, "kyc/" + memberId + "/old.jpg"));
     }
 
     @Test

@@ -103,8 +103,8 @@ class CollectorSubmissionServiceTest {
         lenient().when(staffRepo.getReferenceById(approver.getId())).thenReturn(approver);
     }
 
-    private PostingService.Posting posted() {
-        ArgumentCaptor<PostingService.Posting> posting = ArgumentCaptor.forClass(PostingService.Posting.class);
+    private Posting posted() {
+        ArgumentCaptor<Posting> posting = ArgumentCaptor.forClass(Posting.class);
         verify(postingService).post(any(Transaction.class), posting.capture(), eq(NOW));
         return posting.getValue();
     }
@@ -218,7 +218,7 @@ class CollectorSubmissionServiceTest {
         assertThat(response.status()).isEqualTo(CollectorSubmissionStatus.APPROVED);
         assertThat(response.overageAmount()).isEqualByComparingTo("0");
         assertThat(response.approvedByStaffId()).isEqualTo("900105");
-        PostingService.Posting posting = posted();
+        Posting posting = posted();
         assertThat(posting.event()).isEqualTo(PostingEvent.COLLECTOR_HANDOVER);
         assertThat(posting.amounts().get(AmountPart.PRINCIPAL)).isEqualByComparingTo("50");
         assertThat(posting.amounts().get(AmountPart.SETTLED)).isEqualByComparingTo("50");
@@ -252,7 +252,7 @@ class CollectorSubmissionServiceTest {
         CollectorSubmissionResponse response = service.approve(submission.getId(), new BigDecimal("52.25"), agent, false);
 
         assertThat(response.overageAmount()).isEqualByComparingTo("2.25");
-        PostingService.Posting posting = posted();
+        Posting posting = posted();
         assertThat(posting.amounts().get(AmountPart.PRINCIPAL)).isEqualByComparingTo("52.25");
         assertThat(posting.amounts().get(AmountPart.SETTLED)).isEqualByComparingTo("50");
         assertThat(posting.amounts().get(AmountPart.OVERAGE)).isEqualByComparingTo("2.25");

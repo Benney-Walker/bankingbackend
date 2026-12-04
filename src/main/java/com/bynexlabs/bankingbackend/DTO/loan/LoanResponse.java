@@ -1,7 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.loan;
 
 import com.bynexlabs.bankingbackend.enums.LoanAccountStatus;
-import com.bynexlabs.bankingbackend.enums.ScheduleStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,9 +17,5 @@ public record LoanResponse(UUID id, UUID applicationId, UUID memberId, String me
                            BigDecimal totalInterest, BigDecimal totalToRepay, BigDecimal processingFee,
                            Integer termMonths, LocalDate disbursementDate, LocalDate maturityDate,
                            LoanAccountStatus status, BigDecimal paid, BigDecimal outstanding, BigDecimal overdue,
-                           List<Installment> installments) {
-
-    public record Installment(int number, LocalDate dueDate, BigDecimal amount, BigDecimal paid,
-                              BigDecimal remaining, ScheduleStatus status) {
-    }
+                           List<LoanInstallmentResponse> installments) {
 }

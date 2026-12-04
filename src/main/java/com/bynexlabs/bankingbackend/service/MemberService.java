@@ -70,12 +70,12 @@ public class MemberService {
             throw new UnauthorizedException("Staff account not found or inactive");
         }
 
-        Branch branch = branchService.getBranchDetails(request.getBranchId());
-
-        // Validate the input before touching the database.
+        // Validate the input before touching the database (the branch lookup included).
         AccountType accountType = parseSelectedAccountType(request.getAccountType());
         LocalDate dob = parseDateOfBirth(request.getDob());
         PhoneNumberRules.requireLocalFormat(request.getPhoneNumber());
+
+        Branch branch = branchService.getBranchDetails(request.getBranchId());
 
         if (memberRepository.existsByPhoneNumber(request.getPhoneNumber())) {
             throw new ConflictException("A member with this phone number already exists.");

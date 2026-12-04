@@ -1,6 +1,7 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorDaySummary;
+import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberAccount;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberResponse;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentRequest;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentResponse;
@@ -74,13 +75,13 @@ public class CollectorPaymentService {
     @Transactional(readOnly = true)
     public List<CollectorMemberResponse> members(Staff collector) {
         Map<UUID, String> names = new LinkedHashMap<>();
-        Map<UUID, List<CollectorMemberResponse.Account>> accounts = new LinkedHashMap<>();
+        Map<UUID, List<CollectorMemberAccount>> accounts = new LinkedHashMap<>();
         for (MemberAccount account : memberAccountRepo.findForBranch(collector.getBranch().getId(),
                 MembershipStatus.ACTIVE, AccountStatus.ACTIVE, COLLECTOR_ACCOUNT_TYPES)) {
             UUID memberId = account.getMember().getId();
             names.putIfAbsent(memberId, account.getMember().getFirstName() + " " + account.getMember().getLastName());
             accounts.computeIfAbsent(memberId, id -> new ArrayList<>())
-                    .add(new CollectorMemberResponse.Account(account.getAccountNumber(), account.getAccountType()));
+                    .add(new CollectorMemberAccount(account.getAccountNumber(), account.getAccountType()));
         }
         return names.entrySet().stream()
                 .map(member -> new CollectorMemberResponse(member.getValue(), accounts.get(member.getKey())))

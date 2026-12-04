@@ -67,10 +67,6 @@ public class AccountLockService {
         return List.of(from, to);
     }
 
-    /** An account and its member's shares account, locked together. */
-    public record AccountWithShares(MemberAccount account, MemberAccount sharesAccount) {
-    }
-
     /**
      * Locks an account and its member's shares account, in ascending ID order like a transfer.
      * Deposits and share purchases lock the shares account even when they don't move money into

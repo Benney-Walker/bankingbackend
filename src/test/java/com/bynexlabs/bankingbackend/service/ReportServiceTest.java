@@ -42,7 +42,7 @@ class ReportServiceTest {
 
     @Test
     void administratorSeesAllBranchesByDefault() {
-        ReportService.Scope scope = service.scope(admin, true, null);
+        ReportScope scope = service.scope(admin, true, null);
 
         assertThat(scope.branchId()).isNull();
         assertThat(scope.branchName()).isEqualTo("All branches");
@@ -57,7 +57,7 @@ class ReportServiceTest {
 
     @Test
     void agentSeesTheirOwnBranch() {
-        ReportService.Scope scope = service.scope(agent, false, null);
+        ReportScope scope = service.scope(agent, false, null);
 
         assertThat(scope.branchId()).isEqualTo(tarkwa.getId());
         assertThat(scope.branchName()).isEqualTo("Tarkwa");

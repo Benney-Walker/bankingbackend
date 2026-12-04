@@ -420,6 +420,10 @@ Business actions are recorded in the `audit_log` table (V22), in the same databa
 
 Passwords, reset codes and document contents are never written to the log. **Reading:** administrators, `GET /api/admin/v1/audit-log` with filters. **Retention (owner, 2026-11-24):** entries are kept 7 years; `AuditLogRetentionJob` deletes older ones daily, and the database (V47) refuses any other change or deletion.
 
+## Code conventions
+
+- **One type per file** (project rule, 2026-11-30): no class, record, interface or enum declared inside another, and no anonymous classes; this applies to tests too. A helper type gets its own file in the same package, with a name that stands on its own (e.g. `TransactionReportRow`, `SessionRotation`). Work to run after a database commit uses `Utility/AfterCommitAction` with a lambda.
+
 ## Database migrations
 
 Migrations are in `src/main/resources/db/migration` and are never edited once applied; every schema change gets the next version number.

@@ -39,6 +39,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -292,6 +293,34 @@ public class StaffService {
         List<Roles> roles = parseRoles(staffDetails.getRoles());
         requireValidRoleCombination(roles);
 
+        Staff staff = saveNewStaff(staffDetails, dob, roles);
+        auditLogService.record(AuditAction.STAFF_CREATED, AuditTargetType.STAFF, staff.getStaffId(), "Roles " + roles);
+        return ResponseEntity.ok().build();
+    }
+
+    /**
+     * The organization's first administrator, sent by the company site through the one-time
+     * provisioning endpoint (owner decisions 2026-12-04). Created like any new staff member:
+     * a random password nobody sees, and the welcome SMS with the reset link to set their own.
+     * Joins the provisioning transaction, which has already checked that no administrator exists.
+     *
+     * @return the new administrator's staff ID
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String createFirstAdministrator(StaffDetails staffDetails) {
+        LocalDate dob = parseDateOfBirth(staffDetails.getDateOfBirth());
+        validatePhoneNumber(staffDetails.getPhoneNumber());
+        List<Roles> roles = List.of(Roles.ADMINISTRATOR);
+
+        Staff staff = saveNewStaff(staffDetails, dob, roles);
+        auditLogService.recordSystem(AuditAction.FIRST_ADMINISTRATOR_PROVISIONED, AuditTargetType.STAFF,
+                staff.getStaffId(), "Provisioned by the company site, roles " + roles);
+        return staff.getStaffId();
+    }
+
+    // Shared by add-staff and first-administrator provisioning: duplicate checks, the branch and
+    // agent rules, the staff row with its roles, and the welcome SMS. The caller audits.
+    private Staff saveNewStaff(StaffDetails staffDetails, LocalDate dob, List<Roles> roles) {
         if (staffRepo.existsByFirstNameAndLastNameAndDateOfBirth(
                         staffDetails.getFirstName(), staffDetails.getLastName(), dob)) {
             throw new ConflictException("Staff already exist");
@@ -335,7 +364,6 @@ public class StaffService {
         staffRepo.save(staff);
 
         saveStaffRoles(staff, roles);
-        auditLogService.record(AuditAction.STAFF_CREATED, AuditTargetType.STAFF, newStaffId, "Roles " + roles);
 
         // Owner decision 2026-11-15: text the new staff member their staff ID. Queued in this
         // transaction and sent after it commits (retried, dead-lettered after 3 failures).
@@ -346,7 +374,7 @@ public class StaffService {
                         .message(welcomeSms(staff.getFirstName(), branch.getName(), newStaffId,
                                 passwordResetLink(passwordResetUrl, newStaffId)))
                         .build());
-        return ResponseEntity.ok().build();
+        return staff;
     }
 
     // Owner-chosen wording, 2026-11-15; the reset link replaced "through password reset" on

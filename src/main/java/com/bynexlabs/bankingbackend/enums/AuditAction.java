@@ -38,5 +38,8 @@ public enum AuditAction {
     STAFF_LOCKED,
     STAFF_UNLOCKED,
     /** A request refused with 403. */
-    PERMISSION_DENIED
+    PERMISSION_DENIED,
+    /** Owner decisions 2026-12-04: the company site set up the first administrator. */
+    FIRST_ADMINISTRATOR_PROVISIONED,
+    BRANCH_CREATED
 }

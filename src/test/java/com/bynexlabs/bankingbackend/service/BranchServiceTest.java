@@ -1,10 +1,15 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.branch.BranchCreateRequest;
 import com.bynexlabs.bankingbackend.DTO.branch.BranchResponse;
 import com.bynexlabs.bankingbackend.Repository.BranchRepo;
+import com.bynexlabs.bankingbackend.enums.AuditAction;
+import com.bynexlabs.bankingbackend.enums.AuditTargetType;
+import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.models.Branch;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -14,13 +19,23 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class BranchServiceTest {
 
+    private static final UUID SAVED_BRANCH_ID = UUID.randomUUID();
+
     @Mock
     private BranchRepo branchRepo;
+
+    @Mock
+    private AuditLogService auditLogService;
 
     @InjectMocks
     private BranchService branchService;
@@ -33,5 +48,62 @@ class BranchServiceTest {
         List<BranchResponse> branches = branchService.listBranches();
 
         assertThat(branches).containsExactly(new BranchResponse(tarkwa.getId(), "Tarkwa"));
+    }
+
+    @Test
+    void administratorAddsATrimmedOrdinaryBranchAndItIsAudited() {
+        when(branchRepo.save(any(Branch.class))).thenAnswer(invocation -> withSavedId(invocation.getArgument(0)));
+
+        BranchResponse created = branchService.createBranch(new BranchCreateRequest("  Takoradi ", " Market Circle "));
+
+        assertThat(created).isEqualTo(new BranchResponse(SAVED_BRANCH_ID, "Takoradi"));
+        Branch saved = capturedSavedBranch();
+        assertThat(saved.getLocation()).isEqualTo("Market Circle");
+        assertThat(saved.isMain()).isFalse();
+        verify(auditLogService).record(eq(AuditAction.BRANCH_CREATED), eq(AuditTargetType.BRANCH),
+                eq(SAVED_BRANCH_ID), any());
+    }
+
+    @Test
+    void branchNameAlreadyTakenIsRefused() {
+        when(branchRepo.existsByNameIgnoreCase("Takoradi")).thenReturn(true);
+
+        assertThatThrownBy(() -> branchService.createBranch(new BranchCreateRequest("Takoradi", "Market Circle")))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("A branch with this name already exists");
+        verify(branchRepo, never()).save(any());
+    }
+
+    @Test
+    void mainBranchIsMarkedMainAndAuditedAsSystem() {
+        when(branchRepo.save(any(Branch.class))).thenAnswer(invocation -> withSavedId(invocation.getArgument(0)));
+
+        Branch mainBranch = branchService.createMainBranch("Tarkwa", "Tarkwa, Western Region");
+
+        assertThat(mainBranch.isMain()).isTrue();
+        assertThat(mainBranch.getName()).isEqualTo("Tarkwa");
+        verify(auditLogService).recordSystem(eq(AuditAction.BRANCH_CREATED), eq(AuditTargetType.BRANCH),
+                eq(SAVED_BRANCH_ID), any());
+    }
+
+    @Test
+    void secondMainBranchIsRefused() {
+        when(branchRepo.existsByMainTrue()).thenReturn(true);
+
+        assertThatThrownBy(() -> branchService.createMainBranch("Tarkwa", "Tarkwa, Western Region"))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("A main branch already exists");
+        verify(branchRepo, never()).save(any());
+    }
+
+    private static Branch withSavedId(Branch branch) {
+        branch.setId(SAVED_BRANCH_ID);
+        return branch;
+    }
+
+    private Branch capturedSavedBranch() {
+        ArgumentCaptor<Branch> saved = ArgumentCaptor.forClass(Branch.class);
+        verify(branchRepo).save(saved.capture());
+        return saved.getValue();
     }
 }

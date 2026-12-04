@@ -11,6 +11,8 @@ import com.bynexlabs.bankingbackend.Repository.StaffRolesRepo;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.Utility.IdGenerator;
+import com.bynexlabs.bankingbackend.enums.AuditAction;
+import com.bynexlabs.bankingbackend.enums.AuditTargetType;
 import com.bynexlabs.bankingbackend.enums.Id_Type;
 import com.bynexlabs.bankingbackend.enums.Roles;
 import com.bynexlabs.bankingbackend.enums.StaffStatus;
@@ -174,6 +176,46 @@ class StaffServiceTest {
         assertThat(sms.getValue().getMessage()).isEqualTo("Hello Kofi, you've been added as staff at Tarkwa branch. "
                 + "Your staff ID is 900100. Set your password at https://reset.example/password-reset?staffId=900100 "
                 + "before you sign in.");
+    }
+
+    // Owner decisions 2026-12-04: the company site provisions the first administrator.
+    @Test
+    void firstAdministratorIsAnActiveAdministratorTextedTheResetLinkAndAuditedAsSystem() {
+        when(idGenerator.generateId(Id_Type.STAFF_ID)).thenReturn("900001");
+        when(branchRepo.findById(branch.getId())).thenReturn(Optional.of(branch));
+
+        String staffId = staffService.createFirstAdministrator(newStaff(List.of("COLLECTOR")));
+
+        assertThat(staffId).isEqualTo("900001");
+        ArgumentCaptor<Staff> savedStaff = ArgumentCaptor.forClass(Staff.class);
+        verify(staffRepo).save(savedStaff.capture());
+        assertThat(savedStaff.getValue().getStaffStatus()).isEqualTo(StaffStatus.ACTIVE);
+        assertThat(savedStaff.getValue().getPassword()).startsWith("$2");
+        assertThat(savedStaff.getValue().getBranch()).isSameAs(branch);
+
+        // Always and only ADMINISTRATOR, whatever roles the details carry.
+        verify(staffRolesRepo).saveAll(savedRoles.capture());
+        assertThat(savedRoles.getValue()).extracting(StaffRoles::getRole).containsExactly(Roles.ADMINISTRATOR);
+
+        ArgumentCaptor<StaffSmsEvent> sms = ArgumentCaptor.forClass(StaffSmsEvent.class);
+        verify(outboxService).enqueue(eq(RabbitMQConfig.EXCHANGE_NAME), eq(RabbitMQConfig.STAFF_SMS_ROUTING_KEY), sms.capture());
+        assertThat(sms.getValue().getMessage()).contains("https://reset.example/password-reset?staffId=900001");
+
+        // No staff member is signed in during provisioning, so the entry has no actor.
+        verify(auditLogService).recordSystem(eq(AuditAction.FIRST_ADMINISTRATOR_PROVISIONED),
+                eq(AuditTargetType.STAFF), eq("900001"), any());
+        verify(auditLogService, never()).record(any(), any(), any(), any());
+    }
+
+    @Test
+    void firstAdministratorWithBadPhoneNumberIsRefusedBeforeSaving() {
+        StaffDetails details = newStaff(List.of());
+        details.setPhoneNumber("241234567");
+
+        assertThatThrownBy(() -> staffService.createFirstAdministrator(details))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Invalid phone number");
+        verifyNoInteractions(staffRepo, idGenerator, staffRolesRepo, outboxService);
     }
 
     @Test

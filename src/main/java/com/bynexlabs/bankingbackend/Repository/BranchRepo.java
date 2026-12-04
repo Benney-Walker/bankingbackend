@@ -19,4 +19,8 @@ public interface BranchRepo extends JpaRepository<Branch, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Branch b where b.id = :id")
     Optional<Branch> lockById(@Param("id") UUID id);
+
+    boolean existsByMainTrue();
+
+    boolean existsByNameIgnoreCase(String name);
 }

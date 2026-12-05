@@ -41,5 +41,8 @@ public enum AuditAction {
     PERMISSION_DENIED,
     /** Owner decisions 2026-12-04: the company site set up the first administrator. */
     FIRST_ADMINISTRATOR_PROVISIONED,
-    BRANCH_CREATED
+    BRANCH_CREATED,
+    /** Owner decisions 2026-12-05: Bynex Labs suspended or reactivated the service. */
+    SERVICE_SUSPENDED,
+    SERVICE_REACTIVATED
 }

@@ -7,6 +7,7 @@ import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRolesRepo;
 import com.bynexlabs.bankingbackend.enums.Roles;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
+import com.bynexlabs.bankingbackend.exception.ErrorCodes;
 import com.bynexlabs.bankingbackend.models.Branch;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,7 +44,9 @@ public class FirstAdministratorProvisioningService {
     public FirstAdministratorResponse provision(FirstAdministratorRequest request) {
         staffRepo.lockFirstAdministratorProvisioning();
         if (staffRolesRepo.existsByRole(Roles.ADMINISTRATOR)) {
-            throw new ConflictException("The first administrator has already been set up");
+            // Only this 409 carries the code: the company backend treats it as success (a retry
+            // after a lost 201), so duplicate-details and branch-name 409s must never have it.
+            throw new ConflictException("This organization is already set up", ErrorCodes.ALREADY_PROVISIONED);
         }
 
         Branch mainBranch = branchService.createMainBranch(request.getMainBranchName(), request.getMainBranchLocation());

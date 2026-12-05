@@ -41,6 +41,7 @@ Settings live in `src/main/resources/application.properties` as environment-vari
 | Collector payments | `COLLECTOR_FINALIZE_INTERVAL_MS` (optional, default `60000`): how often any payment still `PENDING` from the old 10-minute window is applied (payments are now applied on arrival) |
 | CORS | `CORS_ALLOWED_ORIGINS` (optional; comma-separated browser origins, no trailing slash. Defaults to the local dev server and the current Vercel app) |
 | API docs | `API_DOCS_ENABLED` (optional, default `false`): serve `/v3/api-docs` and Swagger UI. Leave off in production |
+| Service status | `COMPANY_PUBLIC_KEY` (the company's Ed25519 public key, base64 X.509 DER: the same value the apps ship, not a secret) and `PUBLIC_BASE_URL` (this backend's URL exactly as registered on the company side). Without both, service status commands are off (404). See "Service status" |
 | First-administrator provisioning | `PROVISIONING_API_KEY` (optional): the API key the company site sends to set up the first administrator. At least 32 characters; unset or shorter = provisioning off (404). Set the same value on the company site; remove it here once the first administrator exists. See "First administrator" |
 
 `PUBLIC_URL` is still referenced in the properties file but nothing reads it; KYC documents are stored privately and referenced by object key.
@@ -71,11 +72,40 @@ X-Provisioning-Key: <PROVISIONING_API_KEY>
 ```
 
 - **Who can call it:** no staff token; the key in `X-Provisioning-Key` instead, compared in constant time. The key is checked before anything else, so a caller without it learns nothing (not even the expected fields). Wrong or missing key → 401; `PROVISIONING_API_KEY` unset or under 32 characters → 404 (provisioning off).
-- **Once only:** refused with 409 as soon as the system has ever had an administrator (any status), so it can never add another one. Simultaneous calls run one after the other (PostgreSQL advisory lock).
+- **Once only:** refused with 409 as soon as the system has ever had an administrator (any status), so it can never add another one. That 409, and only that one, carries `"code": "ALREADY_PROVISIONED"` (message "This organization is already set up"): the company backend treats it as success after a lost 201. Duplicate staff details or a taken branch name are 409s without a code. Simultaneous calls run one after the other (PostgreSQL advisory lock).
 - **What it creates, in one transaction:** the main branch (`is_main`, one only) and an active ADMINISTRATOR in it, created like add-staff: same checks (phone format, duplicate name/phone/email → 400/409), a random password nobody sees, and the usual welcome SMS with the password reset link. The administrator sets their password on the reset website, then signs in.
 - **Audit:** `BRANCH_CREATED` and `FIRST_ADMINISTRATOR_PROVISIONED`, with no actor (system).
 - Only the first administrator must be on the main branch; later administrators can be on any branch (owner).
-- The API key is a first step; signed requests may replace it later (owner). Full contract for the company site: project doc "First Administrator Provisioning — Backend Contract".
+- The API key is a first step; signed requests may replace it later (owner). Full contract: project doc "Company Backend doc", Part 4.1.
+
+### Service status (suspension)
+
+Owner decisions 2026-12-05 (V49; contract: project doc "Company Backend doc", Part 4.2). When Bynex Labs deactivates this credit union on the company site, the company backend sends a signed command and **this backend refuses its whole API** until reactivated, so the block holds even for someone who bypasses the apps.
+
+```
+PUT /api/provisioning/v1/service-status
+{ "command": "<compact JWS, EdDSA (Ed25519), signed by the company>" }
+→ 200 { "status": "SUSPENDED" | "ACTIVE" }
+```
+
+- **Authentication** is the signature alone (no API key). Every check must pass, or 401 and nothing changes:
+  1. header `alg` exactly `EdDSA`
+  2. signature valid for `COMPANY_PUBLIC_KEY`
+  3. `iss` `bynexlabs` and `type` `service-status` (so a device config, signed with the same key, isn't a command)
+  4. `aud` contains `PUBLIC_BASE_URL` (a trailing slash is ignored)
+  5. not expired (60 s clock skew), `iat` at most 5 minutes ahead, and a lifetime of at most 10 minutes
+  6. `jti` not used before (remembered until the command expires)
+  7. `status` `SUSPENDED` or `ACTIVE`; `reason` at most 500 characters
+- Verified with the JDK's Ed25519 support: jjwt 0.11.5 has no EdDSA, and upgrading it would touch staff login tokens.
+- A body without `command` → 400. Repeating the current status → 200, no change (the company side retries). Commands off (key or URL not set) → 404.
+- **While suspended**, every request gets 403 with `"code": "SERVICE_SUSPENDED"` and the message "This credit union's service is suspended. Contact Bynex Labs.", including sign-in, existing sessions and the password reset website. The filter runs right after CORS, before any token. Only this endpoint (`PUT`) and `/actuator/health` get through.
+- **Background work pauses** (owner decision 2026-12-05: everything pauses and resumes where it stopped):
+  - **Queue consumers** stop and messages wait in RabbitMQ. They no longer start on their own at boot (`spring.rabbitmq.listener.simple.auto-startup=false`); they start once the app is ready and the service is active, so a suspended backend that restarts consumes nothing.
+  - **Scheduled jobs** skip their runs: loan repayments, outbox sending, collector payment finalising, and audit, refresh-token and location clean-up. The two clean-ups now run from `HousekeepingJob`, with the same cron properties.
+- **On reactivation**, queue consumers start, unsent outbox messages go out, and the loan repayment job runs at once. It takes **every installment that fell due while suspended**, oldest first, as far as each member's account allows; the rest becomes overdue and is retried daily as usual. Clean-ups delete whatever expired in the meantime at their next run.
+- The status is stored in the database (`service_status`, one row), so it survives restarts. It's cached for 10 seconds per instance; a change made on this instance applies at once.
+- **Audit:** `SERVICE_SUSPENDED` / `SERVICE_REACTIVATED`, no staff actor, target = the credit union's ID on the company side, with the command ID and reason. Only real changes are audited.
+- Suspension changes no data.
 
 ## API (current)
 
@@ -86,7 +116,7 @@ Access is set by URL in `SecurityConfig`:
 | Path | Roles |
 |---|---|
 | `/api/auth/**` | Public |
-| `/api/provisioning/**` | Public, but needs the provisioning API key (see "First administrator") |
+| `/api/provisioning/**` | Public: first-administrator provisioning needs the provisioning API key; service status needs a signed command (see "First administrator" and "Service status") |
 | `/api/admin/**`, `/actuator/**` | ADMINISTRATOR |
 | `/api/staff/v1/add-staff` | ADMINISTRATOR |
 | `/api/branch/**` | ADMINISTRATOR, AGENT |
@@ -108,6 +138,7 @@ Access is set by URL in `SecurityConfig`:
 | GET | `/api/branch/v1/all` | ADMINISTRATOR and AGENT. Every branch as `[{ "id", "name" }]` (owner decision 2026-11-16), by name, for add-staff and member registration |
 | POST | `/api/admin/v1/branches` | ADMINISTRATOR. Body `{ "name", "location" }` (each at most 255 characters, trimmed). Returns 201 `{ "id", "name" }`. A name already used, in any case → 409. Audited (`BRANCH_CREATED`). Owner decision 2026-12-04 |
 | POST | `/api/provisioning/v1/first-administrator` | The company site only, with `X-Provisioning-Key`. Sets up the first administrator and main branch once. See "First administrator" |
+| PUT | `/api/provisioning/v1/service-status` | The company backend only, with an Ed25519-signed command. Suspends or reactivates the whole API. See "Service status" |
 | GET | `/api/staff/v1/all-staff` | Staff list: an agent sees their own branch's staff, an administrator everyone. Not paginated yet |
 | GET | `/api/staff/v1/me` | The signed-in staff member's own profile, same fields as staff details including `branchId` and `branchName`. ADMINISTRATOR and AGENT; collectors → 403 |
 | POST | `/api/staff/v1/collectors/{staffId}/release-device` | Releases a collector's registered phone and signs them out everywhere; their next sign-in registers the new phone. Agents: own branch's collectors (403 otherwise); administrators all. No phone registered → 409. Returns 204 |
@@ -182,11 +213,14 @@ Every error uses the same JSON body:
 }
 ```
 
+A few errors add a `code` field that callers branch on (exact values, never renamed): `ALREADY_PROVISIONED` (409, first administrator already set up) and `SERVICE_SUSPENDED` (403, service suspended by Bynex Labs).
+
 | Status | When |
 |---|---|
 | 400 | Validation failure (`message` and `errors` are a field → message map), malformed or missing JSON body, missing parameter or multipart part, wrongly typed value (e.g. a bad UUID in the path), invalid staff or member phone number (must be exactly 10 digits starting with 0), staff date of birth not in yyyy-MM-dd format, unknown staff role, staff list `page`/`size` out of range |
 | 401 | Wrong staff ID or password (an inactive account gets the same response), invalid, used or revoked refresh token, a missing/expired access token, an access token from a session that has ended (logout, daily approval, password reset, deactivation, role change), or a token belonging to staff who are no longer active |
-| 403 | Authenticated, but the staff member's role isn't allowed to call the endpoint, or a rule limits the action to a particular staff member (KYC re-upload after rejection) |
+| 403 | Authenticated, but the staff member's role isn't allowed to call the endpoint, or a rule limits the action to a particular staff member (KYC re-upload after rejection). Also every request while the service is suspended, with `"code": "SERVICE_SUSPENDED"` |
+| 409 | Data clash (duplicates, a record in the wrong state). The first-administrator "already set up" 409 adds `"code": "ALREADY_PROVISIONED"` |
 | 404 | Unknown path, or a record that doesn't exist (e.g. an unknown staff ID or member, or manual KYC approval for an unknown member) |
 | 405 | HTTP method not supported by the endpoint |
 | 413 | Uploaded file larger than 5 MB |
@@ -464,6 +498,7 @@ Migrations are in `src/main/resources/db/migration` and are never edited once ap
 | V46 | Loans: product fee and guarantors count, `financial_settings.loan_min_membership_months`, application reviewer/purpose and statuses PENDING/APPROVED/REJECTED (one waiting per member), `loan_guarantor`, loan account member/interest/fee/payout link (one ACTIVE per member; the repayment account can be reused), installment `paid_at` and checks, `loan_repayment`, channel `SYSTEM`, amount parts `LOAN_PRINCIPAL`/`INTEREST`, posting rules for `LOAN_DISBURSEMENT` and `LOAN_REPAYMENT` |
 | V47 | Sign-in lockout (`staffs.failed_login_attempts`, `locked_at`); audit log entries older than 7 years can be deleted (still append-only otherwise); index on audit action |
 | V48 | `branch_table.is_main` (one main branch at most); branch names unique ignoring case. **Fails if two existing branches already share a name**: rename one first |
+| V49 | `service_status` (one row, seeded `ACTIVE`) and `used_service_status_command` (applied command IDs until they expire) |
 
 ## Status
 
@@ -487,6 +522,7 @@ Development follows the approved roadmap in the project docs, one increment at a
 | Account statements | PDF for any date range (JasperReports), opening/closing balance, running balance, totals; audited |
 | Loans | Products, applications with guarantors, approval with payout (fee kept back), monthly installments taken daily from the account, statements and SMS (owner decisions 2026-11-24, V46) |
 | Reports | Daily transactions, collector collections, loan portfolio; JSON and PDF; admins all branches, agents own (owner decisions 2026-11-24) |
+| Service status | Signed suspend/reactivate commands from the company backend; while suspended the API answers 403 `SERVICE_SUSPENDED` and background work pauses, then catches up on reactivation (V49) |
 | First administrator and branches | One-time provisioning endpoint for the company site (API key) creates the main branch and first administrator; administrators add branches (V48) |
 | Audit log and lockout | Admin read endpoint with filters; 7-year retention job; sign-ins, failed sign-ins and 403s audited; 5 wrong passwords lock until an admin unlocks (V47) |
 
@@ -527,3 +563,4 @@ Development follows the approved roadmap in the project docs, one increment at a
 - **Reports, audit and lockout (PR #14, V47, 2026-11-24):** daily transactions, collector collections and loan portfolio reports as JSON and PDF (admins all branches, agents own); audit log reading with filters and 7-year retention; sign-ins, failed sign-ins and 403s audited; 5 wrong passwords lock an account until an administrator unlocks it; health status open for Railway.
 - **Loans (PR #14, V46, 2026-11-24):** admin-managed products (flat yearly interest, processing fee, guarantors count); applications by agents or admins for any branch; admin approval pays out at once minus the fee; monthly installments taken daily from the member's account (partial allowed, overdue retried, proportional ledger split); SMS, statements and audit.
 - **First administrator and branches (2026-12-04, V48):** the company site sets up a new organization's first administrator and main branch through `POST /api/provisioning/v1/first-administrator`, guarded by `PROVISIONING_API_KEY` and refused once any administrator exists; the administrator gets the usual welcome SMS with the reset link. Administrators add branches with `POST /api/admin/v1/branches` (unique names). Replaces creating the first account by hand in the database (roadmap 1.4).
+- **Service status and `ALREADY_PROVISIONED` (2026-12-05, V49):** company backend contract Part 4. The first-administrator "already set up" 409 carries `code: ALREADY_PROVISIONED`. `PUT /api/provisioning/v1/service-status` takes Ed25519-signed commands to suspend or reactivate. While suspended, every request gets 403 `SERVICE_SUSPENDED` and queue consumers and scheduled jobs pause; on reactivation they resume and the loan job takes every installment that fell due meanwhile.

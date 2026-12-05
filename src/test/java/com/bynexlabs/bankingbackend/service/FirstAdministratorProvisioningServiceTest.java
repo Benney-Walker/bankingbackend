@@ -7,6 +7,7 @@ import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRolesRepo;
 import com.bynexlabs.bankingbackend.enums.Roles;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
+import com.bynexlabs.bankingbackend.exception.ErrorCodes;
 import com.bynexlabs.bankingbackend.models.Branch;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -74,7 +75,8 @@ class FirstAdministratorProvisioningServiceTest {
 
         assertThatThrownBy(() -> provisioningService.provision(request()))
                 .isInstanceOf(ConflictException.class)
-                .hasMessage("The first administrator has already been set up");
+                .hasMessage("This organization is already set up")
+                .extracting("code").isEqualTo(ErrorCodes.ALREADY_PROVISIONED);
         verifyNoInteractions(branchService, staffService);
     }
 

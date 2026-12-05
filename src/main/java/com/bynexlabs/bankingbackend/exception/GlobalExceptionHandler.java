@@ -61,7 +61,11 @@ public class GlobalExceptionHandler {
         if (ex.getStatus() == HttpStatus.FORBIDDEN) {
             recordRefusal(request, ex.getMessage());
         }
-        return error(ex.getStatus(), ex.getMessage(), request);
+        ResponseEntity<Map<String, Object>> response = error(ex.getStatus(), ex.getMessage(), request);
+        if (ex.getCode() != null) {
+            response.getBody().put("code", ex.getCode());
+        }
+        return response;
     }
 
     // An inactive account gets the same answer as a wrong password, so the login endpoint

@@ -29,12 +29,18 @@ public class CollectorPaymentFinalizer {
 
     private final CollectorPaymentApplier applier;
 
+    private final ServiceStatusService serviceStatusService;
+
     /** Replaceable in tests. */
     Clock clock = Clock.system(ZoneId.of("Africa/Accra"));
 
     @Scheduled(fixedDelayString = "${app.collector.finalize-interval-ms:60000}",
             initialDelayString = "${app.collector.finalize-interval-ms:60000}")
     public void finaliseDuePayments() {
+        // Paused while suspended (owner decision 2026-12-05); still-pending payments wait.
+        if (serviceStatusService.isSuspended()) {
+            return;
+        }
         List<UUID> due = transactionRepo.findDuePendingCollectorPayments(LocalDateTime.now(clock), BATCH_SIZE);
         for (UUID id : due) {
             try {

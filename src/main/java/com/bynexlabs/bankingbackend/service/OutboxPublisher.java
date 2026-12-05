@@ -45,8 +45,15 @@ public class OutboxPublisher {
 
     private final RabbitTemplate rabbitTemplate;
 
+    private final ServiceStatusService serviceStatusService;
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void publishById(UUID id) {
+        // Paused while suspended (owner decision 2026-12-05): the row stays unsent and goes out
+        // when the service is reactivated.
+        if (serviceStatusService.isSuspended()) {
+            return;
+        }
         outboxEventRepo.lockUnpublishedById(id).ifPresent(this::send);
     }
 
@@ -54,6 +61,9 @@ public class OutboxPublisher {
                initialDelayString = "${app.outbox.retry-interval-ms}")
     @Transactional
     public void publishPending() {
+        if (serviceStatusService.isSuspended()) {
+            return;
+        }
         for (OutboxEvent event : outboxEventRepo.lockUnpublishedBatch(BATCH_SIZE)) {
             if (!send(event)) {
                 // The broker is most likely unavailable; stop here rather than wait on a

@@ -38,6 +38,10 @@ class OutboxPublisherTest {
     @Mock
     private RabbitTemplate rabbitTemplate;
 
+    // Unstubbed it answers false: the service is active unless a test says otherwise.
+    @Mock
+    private ServiceStatusService serviceStatusService;
+
     @InjectMocks
     private OutboxPublisher publisher;
 
@@ -53,6 +57,17 @@ class OutboxPublisherTest {
                 .createdAt(LocalDateTime.now())
                 .attempts(0)
                 .build();
+    }
+
+    // Owner decision 2026-12-05: nothing is sent while suspended; rows stay for reactivation.
+    @Test
+    void sendsNothingWhileTheServiceIsSuspended() {
+        when(serviceStatusService.isSuspended()).thenReturn(true);
+
+        publisher.publishById(UUID.randomUUID());
+        publisher.publishPending();
+
+        verifyNoInteractions(outboxEventRepo, rabbitTemplate);
     }
 
     @Test

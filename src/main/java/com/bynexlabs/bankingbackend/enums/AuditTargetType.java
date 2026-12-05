@@ -17,5 +17,7 @@ public enum AuditTargetType {
     /** target_id is the refused request, as "METHOD /path". */
     REQUEST,
     /** target_id is the branch's UUID. */
-    BRANCH
+    BRANCH,
+    /** target_id is the credit union's ID on the company side (the command's "sub"). */
+    SERVICE
 }

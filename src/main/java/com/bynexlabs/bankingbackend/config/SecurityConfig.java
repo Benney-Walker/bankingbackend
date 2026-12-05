@@ -4,6 +4,7 @@ import com.bynexlabs.bankingbackend.Utility.CustomAccessDeniedHandler;
 import com.bynexlabs.bankingbackend.Utility.CustomAuthEntryPoint;
 import com.bynexlabs.bankingbackend.Utility.JwtAuthenticationFilter;
 import com.bynexlabs.bankingbackend.enums.Roles;
+import com.bynexlabs.bankingbackend.service.ServiceStatusService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +22,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 
@@ -38,6 +41,10 @@ public class SecurityConfig {
     private final CustomAccessDeniedHandler customAccessDeniedHandler;
 
     private final CustomAuthEntryPoint customAuthEntryPoint;
+
+    private final ServiceStatusService serviceStatusService;
+
+    private final JsonMapper jsonMapper;
 
     // Browser origins allowed to call the API (comma-separated in app.cors.allowed-origins).
     // Origins never end with a slash; "https://example.app/" would never match a request.
@@ -75,9 +82,10 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
-                        // First-administrator provisioning (owner decisions 2026-12-04): called by the
-                        // company site, which has no staff token. Guarded by the provisioning API key
-                        // (ProvisioningKeyVerifier), and refused once any administrator exists.
+                        // Called by the company backend, which has no staff token (owner decisions
+                        // 2026-12-04/05): first-administrator provisioning, guarded by the provisioning
+                        // API key (ProvisioningKeyVerifier) and refused once any administrator exists;
+                        // and service status, authenticated by its Ed25519 signature.
                         .requestMatchers("/api/provisioning/**").permitAll()
                         // API docs: served only when API_DOCS_ENABLED=true (otherwise 404).
                         .requestMatchers(API_DOCS_PATHS).permitAll()
@@ -109,6 +117,10 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 ).sessionManagement( session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                ).addFilterAfter(
+                        // Suspension is checked before any token, right after CORS.
+                        new ServiceSuspensionFilter(serviceStatusService, jsonMapper),
+                        CorsFilter.class
                 ).addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class

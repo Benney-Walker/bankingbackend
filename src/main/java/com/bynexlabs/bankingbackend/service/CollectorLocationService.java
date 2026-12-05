@@ -21,7 +21,6 @@ import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.models.Transaction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -129,8 +128,7 @@ public class CollectorLocationService {
                 point.getReceivedAt(), payment(payments.get(point.getPaymentIdempotencyKey())))).toList();
     }
 
-    /** Daily housekeeping: points are kept 90 days after they were taken. */
-    @Scheduled(cron = "${app.collector.location-cleanup-cron:0 45 3 * * *}", zone = "Africa/Accra")
+    /** Daily housekeeping, run by HousekeepingJob: points are kept 90 days after they were taken. */
     @Transactional
     public void deleteOldPoints() {
         int deleted = locationRepo.deleteRecordedBefore(LocalDateTime.now(clock).minus(KEEP_FOR));

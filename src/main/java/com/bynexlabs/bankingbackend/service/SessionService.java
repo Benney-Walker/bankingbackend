@@ -11,7 +11,6 @@ import com.bynexlabs.bankingbackend.models.Staff;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -164,8 +163,7 @@ public class SessionService {
         log.info("Ended all sessions of staff {} ({}): {} refresh tokens revoked", staffId, reason, revoked);
     }
 
-    /** Daily housekeeping: expired tokens are deleted after 30 days. */
-    @Scheduled(cron = "${app.auth.refresh-token-cleanup-cron:0 30 3 * * *}", zone = "Africa/Accra")
+    /** Daily housekeeping, run by HousekeepingJob: expired tokens are deleted after 30 days. */
     @Transactional
     public void deleteOldTokens() {
         int deleted = refreshTokenRepo.deleteExpiredBefore(clock.instant().minus(KEEP_EXPIRED));

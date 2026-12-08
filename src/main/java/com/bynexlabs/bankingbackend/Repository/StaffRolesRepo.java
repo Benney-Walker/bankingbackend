@@ -36,4 +36,6 @@ public interface StaffRolesRepo extends JpaRepository<StaffRoles, Long> {
     // Any staff member holding the role, whatever their status: used to allow first-administrator
     // provisioning only while the system has never had an administrator.
     boolean existsByRole(Roles role);
+
+    long countAllByStaff_Branch_IdAndStaff_StaffStatusAndRole(UUID branchId, StaffStatus status, Roles role);
 }

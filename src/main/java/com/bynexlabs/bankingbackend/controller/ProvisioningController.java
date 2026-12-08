@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.controller;
 
-import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorRequest;
+import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorResponse;
 import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
@@ -39,7 +39,7 @@ public class ProvisioningController {
     @PostMapping("/v1/first-administrator")
     public ResponseEntity<FirstAdministratorResponse> provisionFirstAdministrator(
             @RequestHeader(name = PROVISIONING_KEY_HEADER) String provisioningKey,
-            @RequestBody FirstAdministratorRequest request) {
+            @RequestBody ProvisioningRequest request) {
         // The key is checked before the body is validated (so no @Valid) or any database work
         // starts: a caller without it learns nothing, not even which fields are expected.
         provisioningKeyVerifier.requireValidKey(provisioningKey);
@@ -47,8 +47,8 @@ public class ProvisioningController {
         return ResponseEntity.status(HttpStatus.CREATED).body(provisioningService.provision(request));
     }
 
-    private void requireValid(FirstAdministratorRequest request) {
-        Set<ConstraintViolation<FirstAdministratorRequest>> violations = validator.validate(request);
+    private void requireValid(ProvisioningRequest request) {
+        Set<ConstraintViolation<ProvisioningRequest>> violations = validator.validate(request);
         if (!violations.isEmpty()) {
             String messages = violations.stream()
                     .map(ConstraintViolation::getMessage)

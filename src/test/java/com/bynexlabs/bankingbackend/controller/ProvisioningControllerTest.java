@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.controller;
 
-import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorRequest;
+import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorResponse;
 import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
@@ -52,7 +52,7 @@ class ProvisioningControllerTest {
 
     @Test
     void validKeyAndRequestCreateTheAdministratorWith201() {
-        FirstAdministratorRequest request = completeRequest();
+        ProvisioningRequest request = completeRequest();
         FirstAdministratorResponse created = new FirstAdministratorResponse("900001", UUID.randomUUID());
         when(provisioningService.provision(request)).thenReturn(created);
 
@@ -68,7 +68,7 @@ class ProvisioningControllerTest {
     void wrongKeyIsRefusedBeforeTheBodyIsValidated() {
         ProvisioningController controller = controllerWithKey(CONFIGURED_KEY);
 
-        assertThatThrownBy(() -> controller.provisionFirstAdministrator("wrong", new FirstAdministratorRequest()))
+        assertThatThrownBy(() -> controller.provisionFirstAdministrator("wrong", new ProvisioningRequest()))
                 .isInstanceOf(UnauthorizedException.class);
         verifyNoInteractions(provisioningService);
     }
@@ -84,7 +84,7 @@ class ProvisioningControllerTest {
 
     @Test
     void incompleteRequestWithTheRightKeyIsRefusedWith400() {
-        FirstAdministratorRequest request = completeRequest();
+        ProvisioningRequest request = completeRequest();
         request.setMainBranchName(" ");
         ProvisioningController controller = controllerWithKey(CONFIGURED_KEY);
 
@@ -98,8 +98,8 @@ class ProvisioningControllerTest {
         return new ProvisioningController(new ProvisioningKeyVerifier(configuredKey), validator, provisioningService);
     }
 
-    private static FirstAdministratorRequest completeRequest() {
-        return FirstAdministratorRequest.builder()
+    private static ProvisioningRequest completeRequest() {
+        return ProvisioningRequest.builder()
                 .firstName("Ama")
                 .lastName("Mensah")
                 .dateOfBirth("1985-06-14")

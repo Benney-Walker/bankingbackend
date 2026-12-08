@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
-import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorRequest;
+import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffDetails;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
@@ -78,8 +78,8 @@ class FirstAdministratorProvisioningServiceTest {
         verifyNoInteractions(branchService, staffService);
     }
 
-    private static FirstAdministratorRequest request() {
-        return FirstAdministratorRequest.builder()
+    private static ProvisioningRequest request() {
+        return ProvisioningRequest.builder()
                 .firstName("Ama")
                 .lastName("Mensah")
                 .dateOfBirth("1985-06-14")

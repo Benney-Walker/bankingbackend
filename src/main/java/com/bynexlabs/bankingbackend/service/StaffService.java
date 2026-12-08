@@ -71,6 +71,8 @@ public class StaffService {
 
     private final OutboxService outboxService;
 
+    private final LookUpService lookUpService;
+
     /** The password reset website's page (owner decision 2026-11-28), linked from the welcome SMS. */
     @Value("${app.password-reset-url}")
     String passwordResetUrl;
@@ -267,11 +269,12 @@ public class StaffService {
 
     // Owner rule (2026-11-14): a branch has at most one active agent (any number of collectors).
     // Locks the branch row first so two concurrent changes can't both pass the check.
-    private void requireNoOtherActiveAgent(UUID branchId, String staffId) {
-        Branch branch = branchRepo.lockById(branchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
-        long agents = staffRolesRepo.countOtherStaffInBranchWithRoleAndStatus(
-                Roles.AGENT, StaffStatus.ACTIVE, branch.getId(), staffId);
+    private void requireNoOtherActiveAgent(Branch branch) {
+
+        long agents = staffRolesRepo
+                .countAllByStaff_Branch_IdAndStaff_StaffStatusAndRole(
+                        branch.getId(), StaffStatus.ACTIVE, Roles.AGENT
+                );
         if (agents > 0) {
             throw new ConflictException("Branch " + branch.getName() + " already has an active agent");
         }
@@ -316,22 +319,21 @@ public class StaffService {
 
     // Shared by add-staff and first-administrator provisioning: duplicate checks, the branch and
     // agent rules, the staff row with its roles, and the welcome SMS. The caller audits.
-    private Staff saveNewStaff(StaffDetails staffDetails, LocalDate dob, List<Roles> roles) {
+    private Staff saveNewStaff(StaffDetails info, LocalDate dob, List<Roles> roles) {
         if (staffRepo.existsByFirstNameAndLastNameAndDateOfBirth(
-                        staffDetails.getFirstName(), staffDetails.getLastName(), dob)) {
+                        info.getFirstName(), info.getLastName(), dob)) {
             throw new ConflictException("Staff already exist");
         }
 
-        if (staffRepo.existsByPhoneNumber(staffDetails.getPhoneNumber())) {
+        if (staffRepo.existsByPhoneNumber(info.getPhoneNumber())) {
             throw new ConflictException("Phone number already exist");
         }
 
-        if (staffRepo.existsByEmail(staffDetails.getEmail())) {
+        if (staffRepo.existsByEmail(info.getEmail())) {
             throw new ConflictException("Email already exist");
         }
 
-        Branch branch = branchRepo.findById(staffDetails.getBranchId())
-                .orElseThrow(()-> new ConflictException("Branch not found"));
+        Branch branch = lookUpService.getBranchDetails(info.getBranchId());
         if (roles.contains(Roles.AGENT)) {
             // A new staff member has no ID yet, so no existing staff is excluded.
             requireNoOtherActiveAgent(branch.getId(), "");
@@ -344,14 +346,14 @@ public class StaffService {
 
         Staff staff = Staff.builder()
                 .staffId(newStaffId)
-                .firstName(staffDetails.getFirstName())
-                .middleName(staffDetails.getMiddleName() == null ? " " :staffDetails.getMiddleName())
-                .lastName(staffDetails.getLastName())
+                .firstName(info.getFirstName())
+                .middleName(info.getMiddleName() == null ? " " :info.getMiddleName())
+                .lastName(info.getLastName())
                 .dateOfBirth(dob)
-                .phoneNumber(staffDetails.getPhoneNumber())
-                .email(staffDetails.getEmail())
+                .phoneNumber(info.getPhoneNumber())
+                .email(info.getEmail())
                 .password(hashedPassword)
-                .residentialAddress(staffDetails.getResidentialAddress())
+                .residentialAddress(info.getResidentialAddress())
                 .staffStatus(StaffStatus.ACTIVE)
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())

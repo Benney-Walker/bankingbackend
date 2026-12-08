@@ -2,6 +2,7 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.branch.BranchCreateRequest;
 import com.bynexlabs.bankingbackend.DTO.branch.BranchResponse;
+import com.bynexlabs.bankingbackend.DTO.provisioning.BranchInfo;
 import com.bynexlabs.bankingbackend.Repository.BranchRepo;
 import com.bynexlabs.bankingbackend.enums.AuditAction;
 import com.bynexlabs.bankingbackend.enums.AuditTargetType;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @RequiredArgsConstructor
@@ -49,18 +51,19 @@ public class BranchService {
      * Joins the provisioning transaction, so a failure there leaves no branch behind.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Branch createMainBranch(String name, String location) {
+    public Branch createMainBranch(BranchInfo info) {
         if (branchRepo.existsByMainTrue()) {
             throw new ConflictException("A main branch already exists");
         }
-        Branch branch = saveBranch(name, location, true);
+
+        Branch branch = saveBranch(info.branchName(), info.location(), true);
         auditLogService.recordSystem(AuditAction.BRANCH_CREATED, AuditTargetType.BRANCH, branch.getId(),
                 "Main branch " + branch.getName() + ", created with the first administrator");
         return branch;
     }
 
     private Branch saveBranch(String name, String location, boolean main) {
-        String trimmedName = name.trim();
+        String trimmedName = name.trim().toUpperCase(Locale.ROOT);
         // The unique index in V48 is the final guard; this check gives a clear 409 in the usual case.
         if (branchRepo.existsByNameIgnoreCase(trimmedName)) {
             throw new ConflictException("A branch with this name already exists");

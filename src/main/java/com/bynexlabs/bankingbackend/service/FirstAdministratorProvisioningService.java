@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
-import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorRequest;
+import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffDetails;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
@@ -34,25 +34,31 @@ public class FirstAdministratorProvisioningService {
 
     private final StaffService staffService;
 
+    public static final String ALREADY_PROVISIONED_CODE = "ALREADY_PROVISIONED";
+
     /**
      * Creates the main branch and the first administrator in one transaction: either both exist
      * afterwards or neither does. Refused with 409 once the system has ever had an administrator,
      * so the endpoint can never be used to add another one.
      */
     @Transactional
-    public FirstAdministratorResponse provision(FirstAdministratorRequest request) {
-        staffRepo.lockFirstAdministratorProvisioning();
-        if (staffRolesRepo.existsByRole(Roles.ADMINISTRATOR)) {
-            throw new ConflictException("The first administrator has already been set up");
-        }
+    public FirstAdministratorResponse provision(String key, ProvisioningRequest request) {
 
-        Branch mainBranch = branchService.createMainBranch(request.getMainBranchName(), request.getMainBranchLocation());
+        synchronized (key.intern()) {
+            if (staffRolesRepo.existsByRole(Roles.ADMINISTRATOR)) {
+                throw new ConflictException(ALREADY_PROVISIONED_CODE);
+            }
+        }
+        staffRepo.lockFirstAdministratorProvisioning();
+
+        Branch mainBranch = branchService.createMainBranch(request.branchInfo());
+
         String staffId = staffService.createFirstAdministrator(toStaffDetails(request, mainBranch.getId()));
         log.info("First administrator {} provisioned with main branch {}", staffId, mainBranch.getId());
         return new FirstAdministratorResponse(staffId, mainBranch.getId());
     }
 
-    private static StaffDetails toStaffDetails(FirstAdministratorRequest request, UUID mainBranchId) {
+    private static StaffDetails toStaffDetails(ProvisioningRequest request, UUID mainBranchId) {
         return StaffDetails.builder()
                 .firstName(request.getFirstName())
                 .middleName(request.getMiddleName())

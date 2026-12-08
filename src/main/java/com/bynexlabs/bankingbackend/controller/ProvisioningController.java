@@ -25,10 +25,8 @@ import java.util.stream.Collectors;
  */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/provisioning")
+@RequestMapping("/api/v1/provisioning")
 public class ProvisioningController {
-
-    static final String PROVISIONING_KEY_HEADER = "X-Provisioning-Key";
 
     private final ProvisioningKeyVerifier provisioningKeyVerifier;
 
@@ -36,9 +34,11 @@ public class ProvisioningController {
 
     private final FirstAdministratorProvisioningService provisioningService;
 
+    static final String PROVISIONING_KEY_HEADER = "X-Provisioning-Key";
+
     @PostMapping("/v1/first-administrator")
     public ResponseEntity<FirstAdministratorResponse> provisionFirstAdministrator(
-            @RequestHeader(name = PROVISIONING_KEY_HEADER, required = false) String provisioningKey,
+            @RequestHeader(name = PROVISIONING_KEY_HEADER) String provisioningKey,
             @RequestBody FirstAdministratorRequest request) {
         // The key is checked before the body is validated (so no @Valid) or any database work
         // starts: a caller without it learns nothing, not even which fields are expected.

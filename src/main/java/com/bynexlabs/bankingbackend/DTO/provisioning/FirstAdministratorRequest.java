@@ -13,37 +13,33 @@ import lombok.NoArgsConstructor;
  * organization's main branch, which the administrator belongs to. No password: the administrator
  * sets their own through the reset link in the welcome SMS.
  */
-@Data
-@Builder
-@AllArgsConstructor
-@NoArgsConstructor
-public class FirstAdministratorRequest {
+public record FirstAdministratorRequest (
 
     @NotBlank(message = "First name cannot be empty")
-    private String firstName;
+    String firstName,
 
-    private String middleName;
+    String middleName,
 
     @NotBlank(message = "Last name cannot be empty")
-    private String lastName;
+    String lastName,
 
     @NotBlank(message = "Date of birth can't be empty")
-    private String dateOfBirth;
+    String dateOfBirth,
 
     @NotBlank(message = "Phone number can't be empty")
-    private String phoneNumber;
+    String phoneNumber,
 
     @NotBlank(message = "Email can't be empty")
-    private String email;
+    String email,
 
     @NotBlank(message = "Address can't be empty")
-    private String residentialAddress;
+    String residentialAddress,
 
     @NotBlank(message = "Main branch name can't be empty")
     @Size(max = 255, message = "Main branch name can be at most 255 characters")
-    private String mainBranchName;
+    String mainBranchName,
 
     @NotBlank(message = "Main branch location can't be empty")
     @Size(max = 255, message = "Main branch location can be at most 255 characters")
-    private String mainBranchLocation;
-}
+    String mainBranchLocation
+) {}

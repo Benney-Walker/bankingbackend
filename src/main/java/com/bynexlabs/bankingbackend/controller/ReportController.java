@@ -79,7 +79,7 @@ public class ReportController {
     }
 
     private boolean isAdmin() {
-        return staffProvider.hasRole(Roles.ADMINISTRATOR);
+        return staffProvider.hasRole(Roles.MANAGER);
     }
 
     private static ResponseEntity<byte[]> pdf(byte[] file, String name) {

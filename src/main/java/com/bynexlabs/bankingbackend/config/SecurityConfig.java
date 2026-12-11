@@ -87,23 +87,23 @@ public class SecurityConfig {
                         // status without a token. Only UP/DOWN is shown; details stay admin-only
                         // (management.endpoint.health.roles).
                         .requestMatchers("/actuator/health").permitAll()
-                        .requestMatchers("/actuator/**").hasAuthority(Roles.ADMINISTRATOR.name())
-                        .requestMatchers("/api/admin/**").hasAuthority(Roles.ADMINISTRATOR.name())
-                        .requestMatchers("/api/member/**").hasAnyAuthority(Roles.ADMINISTRATOR.name(), Roles.AGENT.name())
+                        .requestMatchers("/actuator/**").hasAuthority(Roles.MANAGER.name())
+                        .requestMatchers("/api/admin/**").hasAuthority(Roles.MANAGER.name())
+                        .requestMatchers("/api/member/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
                         // Branch list for add-staff and member registration (owner decision 2026-11-15).
-                        .requestMatchers("/api/branch/**").hasAnyAuthority(Roles.ADMINISTRATOR.name(), Roles.AGENT.name())
+                        .requestMatchers("/api/branch/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
                         // Only administrators create staff, collectors included (owner decision 2026-11-14).
                         // Must come before the /api/staff/** rule, which would otherwise match first.
-                        .requestMatchers("/api/staff/v1/add-staff").hasAuthority(Roles.ADMINISTRATOR.name())
-                        .requestMatchers("/api/staff/**").hasAnyAuthority(Roles.AGENT.name(), Roles.ADMINISTRATOR.name())
+                        .requestMatchers("/api/staff/v1/add-staff").hasAuthority(Roles.MANAGER.name())
+                        .requestMatchers("/api/staff/**").hasAnyAuthority(Roles.AGENT.name(), Roles.MANAGER.name())
                         // Office money movements (owner decision 2026-11-14): administrators and agents.
                         // Collectors will record through their own flow later.
-                        .requestMatchers("/api/transaction/**").hasAnyAuthority(Roles.ADMINISTRATOR.name(), Roles.AGENT.name())
+                        .requestMatchers("/api/transaction/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
                         // Loans (owner decisions 2026-11-24): agents and admins apply and read;
                         // product changes and approvals are under /api/admin.
-                        .requestMatchers("/api/loan/**").hasAnyAuthority(Roles.ADMINISTRATOR.name(), Roles.AGENT.name())
+                        .requestMatchers("/api/loan/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
                         // Reports (owner decisions 2026-11-24): administrators all branches, agents their own.
-                        .requestMatchers("/api/report/**").hasAnyAuthority(Roles.ADMINISTRATOR.name(), Roles.AGENT.name())
+                        .requestMatchers("/api/report/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
                         // The collector app (owner decision 2026-11-14): collector accounts only.
                         .requestMatchers("/api/collector/**").hasAuthority(Roles.COLLECTOR.name())
                         .anyRequest().authenticated()

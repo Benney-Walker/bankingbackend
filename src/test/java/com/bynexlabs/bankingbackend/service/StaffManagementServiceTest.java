@@ -123,7 +123,7 @@ class StaffManagementServiceTest {
     @Test
     void administratorSeesEveryone() {
         Staff admin = existingStaff();
-        admin.getRoles().get(0).setRole(Roles.ADMINISTRATOR);
+        admin.getRoles().get(0).setRole(Roles.MANAGER);
         when(staffRepo.findAll()).thenReturn(List.of(admin, existingStaff()));
 
         List<StaffResponse> result = staffService.listStaff(admin);

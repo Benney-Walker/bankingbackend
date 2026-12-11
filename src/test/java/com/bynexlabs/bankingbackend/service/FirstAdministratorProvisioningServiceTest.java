@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
-import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorResponse;
+import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffDetails;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRolesRepo;
@@ -52,25 +52,25 @@ class FirstAdministratorProvisioningServiceTest {
         when(branchService.createMainBranch("Tarkwa", "Tarkwa, Western Region")).thenReturn(mainBranch);
         when(staffService.createFirstAdministrator(any(StaffDetails.class))).thenReturn("900001");
 
-        FirstAdministratorResponse response = provisioningService.provision(request());
+        ProvisioningResponse response = provisioningService.provision(request());
 
-        assertThat(response).isEqualTo(new FirstAdministratorResponse("900001", MAIN_BRANCH_ID));
+        assertThat(response).isEqualTo(new ProvisioningResponse("900001", MAIN_BRANCH_ID));
         ArgumentCaptor<StaffDetails> details = ArgumentCaptor.forClass(StaffDetails.class);
         verify(staffService).createFirstAdministrator(details.capture());
         assertThat(details.getValue().getBranchId()).isEqualTo(MAIN_BRANCH_ID);
-        assertThat(details.getValue().getRoles()).containsExactly(Roles.ADMINISTRATOR.name());
+        assertThat(details.getValue().getRoles()).containsExactly(Roles.MANAGER.name());
         assertThat(details.getValue().getPhoneNumber()).isEqualTo("0241234567");
 
         // The lock is taken before the "no administrator yet" check, so two requests can't both pass it.
         InOrder order = inOrder(staffRepo, staffRolesRepo, branchService);
         order.verify(staffRepo).lockFirstAdministratorProvisioning();
-        order.verify(staffRolesRepo).existsByRole(Roles.ADMINISTRATOR);
+        order.verify(staffRolesRepo).existsByRole(Roles.MANAGER);
         order.verify(branchService).createMainBranch("Tarkwa", "Tarkwa, Western Region");
     }
 
     @Test
     void refusedOnceAnyAdministratorExists() {
-        when(staffRolesRepo.existsByRole(Roles.ADMINISTRATOR)).thenReturn(true);
+        when(staffRolesRepo.existsByRole(Roles.MANAGER)).thenReturn(true);
 
         assertThatThrownBy(() -> provisioningService.provision(request()))
                 .isInstanceOf(ConflictException.class)

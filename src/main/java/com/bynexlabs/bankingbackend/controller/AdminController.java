@@ -79,12 +79,12 @@ public class AdminController {
                                                         @RequestParam(defaultValue = "0") int page,
                                                         @RequestParam(defaultValue = "20") int size) {
         return kycService.listForReview(status, page, size, staffProvider.getStaffId(),
-                staffProvider.hasRole(Roles.ADMINISTRATOR));
+                staffProvider.hasRole(Roles.MANAGER));
     }
 
     @GetMapping("/v1/kyc-details/{memberId}")
     public KycRecordResponse getKycRecord(@PathVariable UUID memberId) {
 
-        return kycService.getKycRecord(memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.ADMINISTRATOR));
+        return kycService.getKycRecord(memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.MANAGER));
     }
 }

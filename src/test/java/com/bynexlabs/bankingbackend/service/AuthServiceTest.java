@@ -104,7 +104,7 @@ class AuthServiceTest {
         ArgumentCaptor<Predicate<List<Roles>>> collectorRule = ArgumentCaptor.forClass(Predicate.class);
         verify(sessionService).rotate(eq("collector-token"), collectorRule.capture(), any());
         assertThat(collectorRule.getValue().test(List.of(Roles.COLLECTOR))).isTrue();
-        assertThat(collectorRule.getValue().test(List.of(Roles.ADMINISTRATOR))).isFalse();
+        assertThat(collectorRule.getValue().test(List.of(Roles.MANAGER))).isFalse();
     }
 
     @Test

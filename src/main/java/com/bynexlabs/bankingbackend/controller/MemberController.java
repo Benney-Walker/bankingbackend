@@ -1,7 +1,5 @@
 package com.bynexlabs.bankingbackend.controller;
 
-import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
-import com.bynexlabs.bankingbackend.DTO.member.KycRejectionRequest;
 import com.bynexlabs.bankingbackend.DTO.member.MemberDetails;
 import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberSummaryResponse;
@@ -10,7 +8,6 @@ import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.enums.MembershipStatus;
 import com.bynexlabs.bankingbackend.enums.Roles;
-import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.KycDocumentRef;
 import com.bynexlabs.bankingbackend.service.KycService;
 import com.bynexlabs.bankingbackend.service.MemberService;
@@ -22,7 +19,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -50,7 +46,7 @@ public class MemberController {
                                                            @RequestParam(defaultValue = "0") int page,
                                                            @RequestParam(defaultValue = "20") int size) {
         return memberService.searchMembers(query, page, size, staffProvider.getStaff(),
-                staffProvider.hasRole(Roles.ADMINISTRATOR));
+                staffProvider.hasRole(Roles.MANAGER));
     }
 
     /**
@@ -63,7 +59,7 @@ public class MemberController {
                                                          @RequestParam(defaultValue = "0") int page,
                                                          @RequestParam(defaultValue = "20") int size) {
         return memberService.listMembers(status, branchId, page, size, staffProvider.getStaff(),
-                staffProvider.hasRole(Roles.ADMINISTRATOR));
+                staffProvider.hasRole(Roles.MANAGER));
     }
 
     /**
@@ -108,7 +104,7 @@ public class MemberController {
     @GetMapping("/v1/kyc-document/{memberId}")
     public ResponseEntity<byte[]> getKycDocument(@PathVariable UUID memberId) {
         KycDocumentRef document = kycService.findDocumentForViewer(
-                memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.ADMINISTRATOR));
+                memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.MANAGER));
         byte[] content = kycService.downloadDocument(document);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(document.contentType()))

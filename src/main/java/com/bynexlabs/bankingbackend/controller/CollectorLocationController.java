@@ -34,6 +34,6 @@ public class CollectorLocationController {
                                              @RequestParam(required = false)
                                              @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return locationService.trail(collectorStaffId, date, staffProvider.getStaff(),
-                staffProvider.hasRole(Roles.ADMINISTRATOR));
+                staffProvider.hasRole(Roles.MANAGER));
     }
 }

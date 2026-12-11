@@ -1,11 +1,9 @@
 package com.bynexlabs.bankingbackend.service;
 
-import java.util.Base64;
+import java.util.*;
 import java.security.SecureRandom;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.StaffSmsEvent;
-import java.util.UUID;
-import java.util.Collection;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffDetails;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffRolesRequest;
@@ -43,12 +41,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -173,8 +165,8 @@ public class StaffService {
                 && staff.getStaffStatus() == StaffStatus.ACTIVE) {
             requireNoOtherActiveAgent(staff.getBranch().getId(), staffId);
         }
-        boolean losesAdministrator = currentRoles.stream().anyMatch(r -> r.getRole() == Roles.ADMINISTRATOR)
-                && !requested.contains(Roles.ADMINISTRATOR);
+        boolean losesAdministrator = currentRoles.stream().anyMatch(r -> r.getRole() == Roles.MANAGER)
+                && !requested.contains(Roles.MANAGER);
         if (losesAdministrator) {
             if (staffId.equals(actingStaffId)) {
                 throw new ConflictException("You cannot remove your own ADMINISTRATOR role");
@@ -220,7 +212,7 @@ public class StaffService {
             return StaffResponse.from(staff);
         }
         boolean isAdministrator = staff.getRoles() != null
-                && staff.getRoles().stream().anyMatch(r -> r.getRole() == Roles.ADMINISTRATOR);
+                && staff.getRoles().stream().anyMatch(r -> r.getRole() == Roles.MANAGER);
         if (isAdministrator) {
             requireAnotherActiveAdministrator(staffId);
         }
@@ -253,7 +245,7 @@ public class StaffService {
     // Owner decision: the credit union must never be left without an active administrator,
     // otherwise nobody could manage staff any more.
     private void requireAnotherActiveAdministrator(String staffId) {
-        long others = staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.ADMINISTRATOR, StaffStatus.ACTIVE, staffId);
+        long others = staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.MANAGER, StaffStatus.ACTIVE, staffId);
         if (others == 0) {
             throw new ConflictException("At least one active ADMINISTRATOR is required");
         }
@@ -306,12 +298,15 @@ public class StaffService {
      * @return the new administrator's staff ID
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public String createFirstAdministrator(StaffDetails staffDetails) {
-        LocalDate dob = parseDateOfBirth(staffDetails.getDateOfBirth());
-        validatePhoneNumber(staffDetails.getPhoneNumber());
-        List<Roles> roles = List.of(Roles.ADMINISTRATOR);
+    public String createFirstAdministrator(StaffDetails info) {
 
-        Staff staff = saveNewStaff(staffDetails, dob, roles);
+        LocalDate dob = parseDateOfBirth(info.getDateOfBirth());
+
+        validatePhoneNumber(info.getPhoneNumber());
+
+        List<Roles> roles = List.of(Roles.MANAGER);
+
+        Staff staff = saveNewStaff(info, dob, roles);
         auditLogService.recordSystem(AuditAction.FIRST_ADMINISTRATOR_PROVISIONED, AuditTargetType.STAFF,
                 staff.getStaffId(), "Provisioned by the company site, roles " + roles);
         return staff.getStaffId();
@@ -336,7 +331,7 @@ public class StaffService {
         Branch branch = lookUpService.getBranchDetails(info.getBranchId());
         if (roles.contains(Roles.AGENT)) {
             // A new staff member has no ID yet, so no existing staff is excluded.
-            requireNoOtherActiveAgent(branch.getId(), "");
+            requireNoOtherActiveAgent(branch);
         }
 
         String newStaffId = idGenerator.generateId(Id_Type.STAFF_ID);
@@ -346,9 +341,9 @@ public class StaffService {
 
         Staff staff = Staff.builder()
                 .staffId(newStaffId)
-                .firstName(info.getFirstName())
-                .middleName(info.getMiddleName() == null ? " " :info.getMiddleName())
-                .lastName(info.getLastName())
+                .firstName(info.getFirstName().toUpperCase(Locale.ROOT))
+                .middleName(info.getMiddleName() == null ? " " :info.getMiddleName().toUpperCase(Locale.ROOT))
+                .lastName(info.getLastName().toUpperCase(Locale.ROOT))
                 .dateOfBirth(dob)
                 .phoneNumber(info.getPhoneNumber())
                 .email(info.getEmail())

@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Repository;
 
+import java.util.Optional;
 import java.util.UUID;
 import com.bynexlabs.bankingbackend.enums.Roles;
 import com.bynexlabs.bankingbackend.enums.StaffStatus;
@@ -35,7 +36,7 @@ public interface StaffRolesRepo extends JpaRepository<StaffRoles, Long> {
 
     // Any staff member holding the role, whatever their status: used to allow first-administrator
     // provisioning only while the system has never had an administrator.
-    boolean existsByRole(Roles role);
+    Optional<StaffRoles> findByRole(Roles role);
 
     long countAllByStaff_Branch_IdAndStaff_StaffStatusAndRole(UUID branchId, StaffStatus status, Roles role);
 }

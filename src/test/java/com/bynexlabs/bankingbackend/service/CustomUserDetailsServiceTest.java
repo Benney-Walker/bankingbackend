@@ -49,7 +49,7 @@ class CustomUserDetailsServiceTest {
     @Test
     void authoritiesAreRoleNames() {
         when(staffRepo.findByStaffId("900100"))
-                .thenReturn(Optional.of(staff(StaffStatus.ACTIVE, Roles.ADMINISTRATOR, Roles.AGENT)));
+                .thenReturn(Optional.of(staff(StaffStatus.ACTIVE, Roles.MANAGER, Roles.AGENT)));
 
         UserDetails user = userDetailsService.loadUserByUsername("900100");
 

@@ -110,7 +110,7 @@ class StaffRolesAndStatusServiceTest {
 
     @Test
     void adminCannotDeactivateThemselves() {
-        given(staff(ACTING_ADMIN, StaffStatus.ACTIVE, Roles.ADMINISTRATOR));
+        given(staff(ACTING_ADMIN, StaffStatus.ACTIVE, Roles.MANAGER));
 
         assertThatThrownBy(() -> staffService.deactivateStaff(ACTING_ADMIN, ACTING_ADMIN))
                 .isInstanceOf(ConflictException.class)
@@ -120,8 +120,8 @@ class StaffRolesAndStatusServiceTest {
 
     @Test
     void cannotDeactivateTheLastActiveAdministrator() {
-        given(staff(TARGET, StaffStatus.ACTIVE, Roles.ADMINISTRATOR));
-        when(staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.ADMINISTRATOR, StaffStatus.ACTIVE, TARGET))
+        given(staff(TARGET, StaffStatus.ACTIVE, Roles.MANAGER));
+        when(staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.MANAGER, StaffStatus.ACTIVE, TARGET))
                 .thenReturn(0L);
 
         assertThatThrownBy(() -> staffService.deactivateStaff(TARGET, ACTING_ADMIN))
@@ -172,7 +172,7 @@ class StaffRolesAndStatusServiceTest {
 
     @Test
     void adminCannotRemoveTheirOwnAdministratorRole() {
-        given(staff(ACTING_ADMIN, StaffStatus.ACTIVE, Roles.ADMINISTRATOR, Roles.AGENT));
+        given(staff(ACTING_ADMIN, StaffStatus.ACTIVE, Roles.MANAGER, Roles.AGENT));
 
         assertThatThrownBy(() -> staffService.updateStaffRoles(
                 ACTING_ADMIN, new StaffRolesRequest(List.of("AGENT")), ACTING_ADMIN))
@@ -183,8 +183,8 @@ class StaffRolesAndStatusServiceTest {
 
     @Test
     void cannotRemoveAdministratorRoleFromLastActiveAdministrator() {
-        given(staff(TARGET, StaffStatus.ACTIVE, Roles.ADMINISTRATOR));
-        when(staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.ADMINISTRATOR, StaffStatus.ACTIVE, TARGET))
+        given(staff(TARGET, StaffStatus.ACTIVE, Roles.MANAGER));
+        when(staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.MANAGER, StaffStatus.ACTIVE, TARGET))
                 .thenReturn(0L);
 
         assertThatThrownBy(() -> staffService.updateStaffRoles(
@@ -205,10 +205,10 @@ class StaffRolesAndStatusServiceTest {
 
     @Test
     void writesOnlyTheDifferenceBetweenOldAndNewRoles() {
-        Staff target = staff(TARGET, StaffStatus.ACTIVE, Roles.ADMINISTRATOR, Roles.AGENT);
+        Staff target = staff(TARGET, StaffStatus.ACTIVE, Roles.MANAGER, Roles.AGENT);
         StaffRoles administratorRow = target.getRoles().get(0);
         given(target);
-        when(staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.ADMINISTRATOR, StaffStatus.ACTIVE, TARGET))
+        when(staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.MANAGER, StaffStatus.ACTIVE, TARGET))
                 .thenReturn(1L);
 
         StaffResponse response = staffService.updateStaffRoles(

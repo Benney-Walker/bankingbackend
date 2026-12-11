@@ -26,11 +26,11 @@ class AuthenticatedStaffProviderTest {
                 "900105", null, List.of(new SimpleGrantedAuthority("AGENT"))));
 
         assertThat(provider.hasRole(Roles.AGENT)).isTrue();
-        assertThat(provider.hasRole(Roles.ADMINISTRATOR)).isFalse();
+        assertThat(provider.hasRole(Roles.MANAGER)).isFalse();
     }
 
     @Test
     void noAuthenticationMeansNoRole() {
-        assertThat(provider.hasRole(Roles.ADMINISTRATOR)).isFalse();
+        assertThat(provider.hasRole(Roles.MANAGER)).isFalse();
     }
 }

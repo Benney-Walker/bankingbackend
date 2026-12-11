@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.controller;
 
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
-import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorResponse;
+import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.service.FirstAdministratorProvisioningService;
@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
  */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/v1/provisioning")
+@RequestMapping("/api/provisioning")
 public class ProvisioningController {
 
     private final ProvisioningKeyVerifier provisioningKeyVerifier;
@@ -34,17 +34,21 @@ public class ProvisioningController {
 
     private final FirstAdministratorProvisioningService provisioningService;
 
-    static final String PROVISIONING_KEY_HEADER = "X-Provisioning-Key";
+    private static final String PROVISIONING_KEY_HEADER = "X-Provisioning-Key";
 
-    @PostMapping("/v1/first-administrator")
-    public ResponseEntity<FirstAdministratorResponse> provisionFirstAdministrator(
+    private static final String RACE_CONDITION_KEY = " ";
+
+    @PostMapping("/v1/set-up-server")
+    public ResponseEntity<ProvisioningResponse> provisionFirstAdministrator(
             @RequestHeader(name = PROVISIONING_KEY_HEADER) String provisioningKey,
             @RequestBody ProvisioningRequest request) {
         // The key is checked before the body is validated (so no @Valid) or any database work
         // starts: a caller without it learns nothing, not even which fields are expected.
         provisioningKeyVerifier.requireValidKey(provisioningKey);
         requireValid(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(provisioningService.provision(request));
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(provisioningService.provision(RACE_CONDITION_KEY, request));
     }
 
     private void requireValid(ProvisioningRequest request) {

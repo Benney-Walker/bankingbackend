@@ -162,7 +162,7 @@ class StaffServiceTest {
         verify(staffRolesRepo).saveAll(savedRoles.capture());
         assertThat(savedRoles.getValue())
                 .extracting(StaffRoles::getRole)
-                .containsExactly(Roles.AGENT, Roles.ADMINISTRATOR);
+                .containsExactly(Roles.AGENT, Roles.MANAGER);
         assertThat(savedRoles.getValue())
                 .allSatisfy(role -> assertThat(role.getStaff()).isSameAs(staff));
         assertThat(staff.getBranch()).isSameAs(branch);
@@ -195,7 +195,7 @@ class StaffServiceTest {
 
         // Always and only ADMINISTRATOR, whatever roles the details carry.
         verify(staffRolesRepo).saveAll(savedRoles.capture());
-        assertThat(savedRoles.getValue()).extracting(StaffRoles::getRole).containsExactly(Roles.ADMINISTRATOR);
+        assertThat(savedRoles.getValue()).extracting(StaffRoles::getRole).containsExactly(Roles.MANAGER);
 
         ArgumentCaptor<StaffSmsEvent> sms = ArgumentCaptor.forClass(StaffSmsEvent.class);
         verify(outboxService).enqueue(eq(RabbitMQConfig.EXCHANGE_NAME), eq(RabbitMQConfig.STAFF_SMS_ROUTING_KEY), sms.capture());

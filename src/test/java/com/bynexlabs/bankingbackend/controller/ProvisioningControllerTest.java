@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.controller;
 
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
-import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorResponse;
+import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
@@ -53,10 +53,10 @@ class ProvisioningControllerTest {
     @Test
     void validKeyAndRequestCreateTheAdministratorWith201() {
         ProvisioningRequest request = completeRequest();
-        FirstAdministratorResponse created = new FirstAdministratorResponse("900001", UUID.randomUUID());
+        ProvisioningResponse created = new ProvisioningResponse("900001", UUID.randomUUID());
         when(provisioningService.provision(request)).thenReturn(created);
 
-        ResponseEntity<FirstAdministratorResponse> response =
+        ResponseEntity<ProvisioningResponse> response =
                 controllerWithKey(CONFIGURED_KEY).provisionFirstAdministrator(CONFIGURED_KEY, request);
 
         assertThat(response.getStatusCode().value()).isEqualTo(HTTP_CREATED);

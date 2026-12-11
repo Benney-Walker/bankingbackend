@@ -58,6 +58,6 @@ public class CollectorSubmissionController {
     }
 
     private boolean isAdministrator() {
-        return staffProvider.hasRole(Roles.ADMINISTRATOR);
+        return staffProvider.hasRole(Roles.MANAGER);
     }
 }

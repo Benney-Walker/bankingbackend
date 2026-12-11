@@ -43,7 +43,7 @@ public class LoanController {
     /** Loan products: agents see active ones, administrators all. */
     @GetMapping("/v1/products")
     public List<LoanProductResponse> products() {
-        return productService.list(staffProvider.hasRole(Roles.ADMINISTRATOR));
+        return productService.list(staffProvider.hasRole(Roles.MANAGER));
     }
 
     /** Applies for a loan for a member; an administrator then approves or rejects it. */

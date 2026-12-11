@@ -1,18 +1,21 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.provisioning.ManagerInfo;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
-import com.bynexlabs.bankingbackend.DTO.provisioning.FirstAdministratorResponse;
+import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffDetails;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRolesRepo;
 import com.bynexlabs.bankingbackend.enums.Roles;
-import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.models.Branch;
+import com.bynexlabs.bankingbackend.models.StaffRoles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,40 +37,49 @@ public class FirstAdministratorProvisioningService {
 
     private final StaffService staffService;
 
-    public static final String ALREADY_PROVISIONED_CODE = "ALREADY_PROVISIONED";
-
     /**
      * Creates the main branch and the first administrator in one transaction: either both exist
      * afterwards or neither does. Refused with 409 once the system has ever had an administrator,
      * so the endpoint can never be used to add another one.
      */
     @Transactional
-    public FirstAdministratorResponse provision(String key, ProvisioningRequest request) {
+    public ProvisioningResponse provision(String key, ProvisioningRequest request) {
 
         synchronized (key.intern()) {
-            if (staffRolesRepo.existsByRole(Roles.ADMINISTRATOR)) {
-                throw new ConflictException(ALREADY_PROVISIONED_CODE);
+            StaffRoles existingManager = staffRolesRepo
+                    .findByRole(Roles.MANAGER).orElse(null);
+            LocalDate dob = LocalDate.parse(
+                    request.managerInfo().dateOfBirth(),
+                    DateTimeFormatter.ISO_DATE
+            );
+            if (existingManager != null &&
+                    existingManager.getStaff().getDateOfBirth().equals(dob)) {
+                return new ProvisioningResponse(
+                        existingManager.getStaff().getStaffId(),
+                        existingManager.getStaff().getBranch().getId(),
+                        true
+                );
             }
+
+            Branch mainBranch = branchService.createMainBranch(request.branchInfo());
+            String staffId = staffService.createFirstAdministrator(toStaffDetails(request.managerInfo(), mainBranch.getId()));
+
+            log.info("First administrator {} provisioned with main branch {}", staffId, mainBranch.getId());
+            return new ProvisioningResponse(
+                    staffId, mainBranch.getId(), false);
         }
-        staffRepo.lockFirstAdministratorProvisioning();
-
-        Branch mainBranch = branchService.createMainBranch(request.branchInfo());
-
-        String staffId = staffService.createFirstAdministrator(toStaffDetails(request, mainBranch.getId()));
-        log.info("First administrator {} provisioned with main branch {}", staffId, mainBranch.getId());
-        return new FirstAdministratorResponse(staffId, mainBranch.getId());
     }
 
-    private static StaffDetails toStaffDetails(ProvisioningRequest request, UUID mainBranchId) {
+    private static StaffDetails toStaffDetails(ManagerInfo info, UUID mainBranchId) {
         return StaffDetails.builder()
-                .firstName(request.getFirstName())
-                .middleName(request.getMiddleName())
-                .lastName(request.getLastName())
-                .dateOfBirth(request.getDateOfBirth())
-                .phoneNumber(request.getPhoneNumber())
-                .email(request.getEmail())
-                .residentialAddress(request.getResidentialAddress())
-                .roles(List.of(Roles.ADMINISTRATOR.name()))
+                .firstName(info.firstName())
+                .middleName(info.middleName() == null ? " " : info.middleName())
+                .lastName(info.lastName())
+                .dateOfBirth(info.dateOfBirth())
+                .phoneNumber(info.phoneNumber())
+                .email(info.email())
+                .residentialAddress(info.residentialAddress())
+                .roles(List.of(Roles.MANAGER.name()))
                 .branchId(mainBranchId)
                 .build();
     }

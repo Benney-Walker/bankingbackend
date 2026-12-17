@@ -1,9 +1,9 @@
 package com.bynexlabs.bankingbackend.Repository;
 
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
-import com.bynexlabs.bankingbackend.enums.Roles;
-import com.bynexlabs.bankingbackend.enums.StaffStatus;
+import com.bynexlabs.bankingbackend.constant.Roles;
+import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.models.StaffRoles;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -34,9 +34,8 @@ public interface StaffRolesRepo extends JpaRepository<StaffRoles, Long> {
                                                   @Param("branchId") UUID branchId,
                                                   @Param("staffId") String staffId);
 
-    // Any staff member holding the role, whatever their status: used to allow first-administrator
-    // provisioning only while the system has never had an administrator.
-    Optional<StaffRoles> findByRole(Roles role);
+
+    List<StaffRoles> findAllByRoleOrderByStaffDesc(Roles role);
 
     long countAllByStaff_Branch_IdAndStaff_StaffStatusAndRole(UUID branchId, StaffStatus status, Roles role);
 }

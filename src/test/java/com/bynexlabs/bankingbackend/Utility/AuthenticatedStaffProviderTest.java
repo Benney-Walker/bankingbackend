@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
-import com.bynexlabs.bankingbackend.enums.Roles;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;

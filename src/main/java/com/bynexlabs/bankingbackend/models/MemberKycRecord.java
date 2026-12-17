@@ -1,13 +1,12 @@
 package com.bynexlabs.bankingbackend.models;
 
-import com.bynexlabs.bankingbackend.enums.KycDocumentType;
-import com.bynexlabs.bankingbackend.enums.KycStatus;
-import com.bynexlabs.bankingbackend.enums.VerificationMethod;
+import com.bynexlabs.bankingbackend.constant.KycDocumentType;
+import com.bynexlabs.bankingbackend.constant.KycStatus;
+import com.bynexlabs.bankingbackend.constant.VerificationMethod;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Entity

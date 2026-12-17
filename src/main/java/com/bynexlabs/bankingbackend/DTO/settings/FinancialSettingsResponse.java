@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.settings;
 
-import com.bynexlabs.bankingbackend.enums.WithdrawalFeeType;
+import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
 import com.bynexlabs.bankingbackend.models.FinancialSettings;
 
 import java.math.BigDecimal;

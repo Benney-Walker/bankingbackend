@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.Utility;
 
-import com.bynexlabs.bankingbackend.enums.AccountStatus;
-import com.bynexlabs.bankingbackend.enums.MembershipStatus;
+import com.bynexlabs.bankingbackend.constant.AccountStatus;
+import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;

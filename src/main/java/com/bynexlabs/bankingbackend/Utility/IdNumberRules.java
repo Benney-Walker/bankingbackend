@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
-import com.bynexlabs.bankingbackend.enums.KycDocumentType;
+import com.bynexlabs.bankingbackend.constant.KycDocumentType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 
 import java.util.regex.Pattern;

@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.rabbitMQ;
 
-import com.bynexlabs.bankingbackend.enums.AccountType;
+import com.bynexlabs.bankingbackend.constant.AccountType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

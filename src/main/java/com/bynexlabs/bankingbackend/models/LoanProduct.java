@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.models;
 
-import com.bynexlabs.bankingbackend.enums.InterestType;
-import com.bynexlabs.bankingbackend.enums.LoanFeeType;
+import com.bynexlabs.bankingbackend.constant.InterestType;
+import com.bynexlabs.bankingbackend.constant.LoanFeeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.loan;
 
-import com.bynexlabs.bankingbackend.enums.ScheduleStatus;
+import com.bynexlabs.bankingbackend.constant.ScheduleStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

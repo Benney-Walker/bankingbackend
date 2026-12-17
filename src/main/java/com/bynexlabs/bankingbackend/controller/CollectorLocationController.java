@@ -2,7 +2,7 @@ package com.bynexlabs.bankingbackend.controller;
 
 import com.bynexlabs.bankingbackend.DTO.location.LocationPointResponse;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
-import com.bynexlabs.bankingbackend.enums.Roles;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.service.CollectorLocationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;

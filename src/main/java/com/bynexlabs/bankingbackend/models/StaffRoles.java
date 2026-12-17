@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.models;
 
-import com.bynexlabs.bankingbackend.enums.Roles;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import jakarta.persistence.*;
 import lombok.*;
 

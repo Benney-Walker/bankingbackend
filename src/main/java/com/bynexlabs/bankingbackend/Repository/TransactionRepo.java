@@ -4,9 +4,9 @@ import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
-import com.bynexlabs.bankingbackend.enums.TransactionChannel;
-import com.bynexlabs.bankingbackend.enums.TransactionStatus;
-import com.bynexlabs.bankingbackend.enums.TransactionType;
+import com.bynexlabs.bankingbackend.constant.TransactionChannel;
+import com.bynexlabs.bankingbackend.constant.TransactionStatus;
+import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.models.Transaction;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -44,8 +44,8 @@ public interface TransactionRepo extends JpaRepository<Transaction, UUID> {
     /** A collector's payments not yet handed in with a submission (COMPLETED and FAILED; never PENDING). */
     @Query("""
             select t from Transaction t
-            where t.initiatedBy.id = :collectorId and t.channel = com.bynexlabs.bankingbackend.enums.TransactionChannel.COLLECTOR
-              and t.collectorSubmission is null and t.status <> com.bynexlabs.bankingbackend.enums.TransactionStatus.PENDING
+            where t.initiatedBy.id = :collectorId and t.channel = com.bynexlabs.bankingbackend.constant.TransactionChannel.COLLECTOR
+              and t.collectorSubmission is null and t.status <> com.bynexlabs.bankingbackend.constant.TransactionStatus.PENDING
             order by t.createdAt
             """)
     List<Transaction> findUnsubmittedCollectorPayments(@Param("collectorId") UUID collectorId);
@@ -53,8 +53,8 @@ public interface TransactionRepo extends JpaRepository<Transaction, UUID> {
     /** A collector's payments still PENDING (saved under the old 10-minute window), oldest first. */
     @Query("""
             select t from Transaction t
-            where t.initiatedBy.id = :collectorId and t.channel = com.bynexlabs.bankingbackend.enums.TransactionChannel.COLLECTOR
-              and t.status = com.bynexlabs.bankingbackend.enums.TransactionStatus.PENDING
+            where t.initiatedBy.id = :collectorId and t.channel = com.bynexlabs.bankingbackend.constant.TransactionChannel.COLLECTOR
+              and t.status = com.bynexlabs.bankingbackend.constant.TransactionStatus.PENDING
             order by t.createdAt
             """)
     List<Transaction> findPendingCollectorPayments(@Param("collectorId") UUID collectorId);
@@ -117,7 +117,7 @@ public interface TransactionRepo extends JpaRepository<Transaction, UUID> {
     @Query("""
             select t from Transaction t join fetch t.memberAccount m left join fetch t.counterpartyAccount c
             where (m.id = :accountId or c.id = :accountId)
-              and t.status = com.bynexlabs.bankingbackend.enums.TransactionStatus.COMPLETED
+              and t.status = com.bynexlabs.bankingbackend.constant.TransactionStatus.COMPLETED
               and t.createdAt >= :from
             order by t.createdAt, t.receivedAt, t.id
             """)

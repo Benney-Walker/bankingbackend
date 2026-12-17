@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.member;
 
-import com.bynexlabs.bankingbackend.enums.MembershipStatus;
+import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 import lombok.AllArgsConstructor;

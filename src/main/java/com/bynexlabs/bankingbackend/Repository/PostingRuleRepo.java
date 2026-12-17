@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Repository;
 
-import com.bynexlabs.bankingbackend.enums.PostingEvent;
+import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.models.PostingRule;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;

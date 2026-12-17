@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.report;
 
-import com.bynexlabs.bankingbackend.enums.TransactionType;
+import com.bynexlabs.bankingbackend.constant.TransactionType;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

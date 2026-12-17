@@ -5,7 +5,7 @@ import com.bynexlabs.bankingbackend.DTO.auth.LoginResponse;
 import com.bynexlabs.bankingbackend.DTO.auth.RefreshRequest;
 import com.bynexlabs.bankingbackend.DTO.auth.TokenResponse;
 import com.bynexlabs.bankingbackend.Utility.JwtUtility;
-import com.bynexlabs.bankingbackend.enums.Roles;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
 import com.bynexlabs.bankingbackend.models.Staff;
 import lombok.RequiredArgsConstructor;

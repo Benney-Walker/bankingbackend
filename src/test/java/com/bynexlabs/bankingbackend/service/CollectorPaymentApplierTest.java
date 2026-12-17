@@ -1,13 +1,13 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
-import com.bynexlabs.bankingbackend.enums.AccountStatus;
-import com.bynexlabs.bankingbackend.enums.AccountType;
-import com.bynexlabs.bankingbackend.enums.AmountPart;
-import com.bynexlabs.bankingbackend.enums.PostingEvent;
-import com.bynexlabs.bankingbackend.enums.TransactionChannel;
-import com.bynexlabs.bankingbackend.enums.TransactionStatus;
-import com.bynexlabs.bankingbackend.enums.TransactionType;
+import com.bynexlabs.bankingbackend.constant.AccountStatus;
+import com.bynexlabs.bankingbackend.constant.AccountType;
+import com.bynexlabs.bankingbackend.constant.AmountPart;
+import com.bynexlabs.bankingbackend.constant.PostingEvent;
+import com.bynexlabs.bankingbackend.constant.TransactionChannel;
+import com.bynexlabs.bankingbackend.constant.TransactionStatus;
+import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;

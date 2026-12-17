@@ -1,12 +1,12 @@
 package com.bynexlabs.bankingbackend.service;
 
-import com.bynexlabs.bankingbackend.enums.SessionEndReason;
+import com.bynexlabs.bankingbackend.constant.SessionEndReason;
 import com.bynexlabs.bankingbackend.DTO.auth.NewPassword;
 import com.bynexlabs.bankingbackend.DTO.sms.SmsResponse;
 import com.bynexlabs.bankingbackend.Repository.PasswordResetCodeRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Utility.JwtUtility;
-import com.bynexlabs.bankingbackend.enums.StaffStatus;
+import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.InternalServerError;

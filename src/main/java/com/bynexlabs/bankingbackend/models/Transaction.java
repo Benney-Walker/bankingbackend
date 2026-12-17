@@ -1,8 +1,8 @@
 package com.bynexlabs.bankingbackend.models;
 
-import com.bynexlabs.bankingbackend.enums.TransactionChannel;
-import com.bynexlabs.bankingbackend.enums.TransactionStatus;
-import com.bynexlabs.bankingbackend.enums.TransactionType;
+import com.bynexlabs.bankingbackend.constant.TransactionChannel;
+import com.bynexlabs.bankingbackend.constant.TransactionStatus;
+import com.bynexlabs.bankingbackend.constant.TransactionType;
 import jakarta.persistence.*;
 import lombok.*;
 

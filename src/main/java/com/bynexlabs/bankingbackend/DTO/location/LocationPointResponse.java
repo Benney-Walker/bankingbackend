@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.location;
 
-import com.bynexlabs.bankingbackend.enums.LocationTrigger;
+import com.bynexlabs.bankingbackend.constant.LocationTrigger;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;

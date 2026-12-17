@@ -4,7 +4,7 @@ import com.bynexlabs.bankingbackend.DTO.report.CollectorCollectionsReport;
 import com.bynexlabs.bankingbackend.DTO.report.LoanPortfolioReport;
 import com.bynexlabs.bankingbackend.DTO.report.TransactionReport;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
-import com.bynexlabs.bankingbackend.enums.Roles;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.service.ReportPdf;
 import com.bynexlabs.bankingbackend.service.ReportService;
 import lombok.RequiredArgsConstructor;

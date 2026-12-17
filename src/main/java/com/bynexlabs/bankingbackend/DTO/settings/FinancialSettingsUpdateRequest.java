@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.settings;
 
-import com.bynexlabs.bankingbackend.enums.WithdrawalFeeType;
+import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;

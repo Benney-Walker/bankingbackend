@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Repository;
 
-import com.bynexlabs.bankingbackend.enums.ApplicationStatus;
+import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.models.LoanApplication;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;

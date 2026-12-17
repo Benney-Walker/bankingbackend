@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.location;
 
-import com.bynexlabs.bankingbackend.enums.LocationTrigger;
+import com.bynexlabs.bankingbackend.constant.LocationTrigger;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;

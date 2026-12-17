@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.models;
 
-import com.bynexlabs.bankingbackend.enums.ScheduleStatus;
+import com.bynexlabs.bankingbackend.constant.ScheduleStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

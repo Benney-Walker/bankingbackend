@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Repository;
 
-import com.bynexlabs.bankingbackend.enums.MemberUpdateStatus;
+import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
 import com.bynexlabs.bankingbackend.models.MemberUpdateProposal;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;

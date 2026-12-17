@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.DTO.transaction;
 
-import com.bynexlabs.bankingbackend.enums.TransactionStatus;
-import com.bynexlabs.bankingbackend.enums.TransactionType;
+import com.bynexlabs.bankingbackend.constant.TransactionStatus;
+import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.models.Transaction;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

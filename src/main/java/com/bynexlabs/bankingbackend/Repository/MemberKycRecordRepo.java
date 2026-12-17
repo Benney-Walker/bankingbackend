@@ -3,7 +3,7 @@ package com.bynexlabs.bankingbackend.Repository;
 import com.bynexlabs.bankingbackend.models.MemberKycRecord;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Page;
-import com.bynexlabs.bankingbackend.enums.KycStatus;
+import com.bynexlabs.bankingbackend.constant.KycStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.Query;

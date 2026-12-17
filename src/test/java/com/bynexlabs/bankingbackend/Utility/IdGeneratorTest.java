@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.Utility;
 
 import com.bynexlabs.bankingbackend.Repository.IdEntityRepo;
-import com.bynexlabs.bankingbackend.enums.Id_Type;
+import com.bynexlabs.bankingbackend.constant.Id_Type;
 import com.bynexlabs.bankingbackend.models.IdEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

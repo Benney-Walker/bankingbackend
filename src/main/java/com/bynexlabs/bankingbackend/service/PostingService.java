@@ -2,10 +2,10 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.Repository.JournalEntryRepo;
 import com.bynexlabs.bankingbackend.Repository.PostingRuleRepo;
-import com.bynexlabs.bankingbackend.enums.AccountType;
-import com.bynexlabs.bankingbackend.enums.AmountPart;
-import com.bynexlabs.bankingbackend.enums.EntryType;
-import com.bynexlabs.bankingbackend.enums.MatchSide;
+import com.bynexlabs.bankingbackend.constant.AccountType;
+import com.bynexlabs.bankingbackend.constant.AmountPart;
+import com.bynexlabs.bankingbackend.constant.EntryType;
+import com.bynexlabs.bankingbackend.constant.MatchSide;
 import com.bynexlabs.bankingbackend.exception.InternalServerError;
 import com.bynexlabs.bankingbackend.models.GLAccount;
 import com.bynexlabs.bankingbackend.models.JournalEntry;

@@ -3,7 +3,7 @@ package com.bynexlabs.bankingbackend.config;
 import com.bynexlabs.bankingbackend.Utility.CustomAccessDeniedHandler;
 import com.bynexlabs.bankingbackend.Utility.CustomAuthEntryPoint;
 import com.bynexlabs.bankingbackend.Utility.JwtAuthenticationFilter;
-import com.bynexlabs.bankingbackend.enums.Roles;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

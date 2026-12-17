@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.loan;
 
-import com.bynexlabs.bankingbackend.enums.ApplicationStatus;
+import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.models.LoanApplication;
 import com.bynexlabs.bankingbackend.models.LoanGuarantor;
 

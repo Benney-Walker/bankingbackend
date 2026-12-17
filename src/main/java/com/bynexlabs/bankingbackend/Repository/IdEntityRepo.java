@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Repository;
 
-import com.bynexlabs.bankingbackend.enums.Id_Type;
+import com.bynexlabs.bankingbackend.constant.Id_Type;
 import com.bynexlabs.bankingbackend.models.IdEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;

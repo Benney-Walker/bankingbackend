@@ -5,7 +5,7 @@ import com.bynexlabs.bankingbackend.DTO.transaction.TransactionRequest;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransactionResponse;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransferRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
-import com.bynexlabs.bankingbackend.enums.Roles;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.service.AccountStatementService;
 import com.bynexlabs.bankingbackend.service.MoneyMovementService;
 import jakarta.validation.Valid;

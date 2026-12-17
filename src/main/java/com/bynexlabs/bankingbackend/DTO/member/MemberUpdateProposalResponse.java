@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.member;
 
-import com.bynexlabs.bankingbackend.enums.MemberUpdateStatus;
+import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberUpdateProposal;
 

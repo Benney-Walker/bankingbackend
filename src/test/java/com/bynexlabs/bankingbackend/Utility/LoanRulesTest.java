@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.Utility;
 
-import com.bynexlabs.bankingbackend.enums.LoanFeeType;
-import com.bynexlabs.bankingbackend.enums.ScheduleStatus;
+import com.bynexlabs.bankingbackend.constant.LoanFeeType;
+import com.bynexlabs.bankingbackend.constant.ScheduleStatus;
 import com.bynexlabs.bankingbackend.models.AmortizationSchedule;
 import org.junit.jupiter.api.Test;
 

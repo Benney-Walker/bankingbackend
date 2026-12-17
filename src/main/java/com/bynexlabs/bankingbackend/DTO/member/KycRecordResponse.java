@@ -1,8 +1,8 @@
 package com.bynexlabs.bankingbackend.DTO.member;
 
-import com.bynexlabs.bankingbackend.enums.KycDocumentType;
-import com.bynexlabs.bankingbackend.enums.KycStatus;
-import com.bynexlabs.bankingbackend.enums.VerificationMethod;
+import com.bynexlabs.bankingbackend.constant.KycDocumentType;
+import com.bynexlabs.bankingbackend.constant.KycStatus;
+import com.bynexlabs.bankingbackend.constant.VerificationMethod;
 import com.bynexlabs.bankingbackend.models.MemberKycRecord;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

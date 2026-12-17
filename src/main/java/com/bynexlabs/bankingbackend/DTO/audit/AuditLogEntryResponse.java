@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.DTO.audit;
 
-import com.bynexlabs.bankingbackend.enums.AuditAction;
-import com.bynexlabs.bankingbackend.enums.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.AuditAction;
+import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.models.AuditLog;
 
 import java.time.Instant;

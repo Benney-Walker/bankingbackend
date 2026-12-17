@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Repository;
 
-import com.bynexlabs.bankingbackend.enums.CollectorSubmissionStatus;
+import com.bynexlabs.bankingbackend.constant.CollectorSubmissionStatus;
 import com.bynexlabs.bankingbackend.models.CollectorSubmission;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;

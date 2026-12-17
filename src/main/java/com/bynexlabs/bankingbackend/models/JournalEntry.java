@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.models;
 
-import com.bynexlabs.bankingbackend.enums.EntryType;
+import com.bynexlabs.bankingbackend.constant.EntryType;
 import jakarta.persistence.*;
 import lombok.*;
 

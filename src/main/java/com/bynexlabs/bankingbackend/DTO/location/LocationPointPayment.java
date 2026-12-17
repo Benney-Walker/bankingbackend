@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.DTO.location;
 
-import com.bynexlabs.bankingbackend.enums.TransactionStatus;
-import com.bynexlabs.bankingbackend.enums.TransactionType;
+import com.bynexlabs.bankingbackend.constant.TransactionStatus;
+import com.bynexlabs.bankingbackend.constant.TransactionType;
 
 import java.math.BigDecimal;
 import java.util.UUID;

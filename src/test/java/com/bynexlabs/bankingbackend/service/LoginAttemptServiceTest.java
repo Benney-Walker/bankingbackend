@@ -2,8 +2,8 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.staff.StaffResponse;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
-import com.bynexlabs.bankingbackend.enums.AuditAction;
-import com.bynexlabs.bankingbackend.enums.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.AuditAction;
+import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.models.Staff;
 import org.junit.jupiter.api.BeforeEach;

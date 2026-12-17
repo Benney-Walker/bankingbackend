@@ -2,8 +2,8 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.Repository.AuditLogRepo;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
-import com.bynexlabs.bankingbackend.enums.AuditAction;
-import com.bynexlabs.bankingbackend.enums.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.AuditAction;
+import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.models.AuditLog;
 import org.junit.jupiter.api.BeforeEach;

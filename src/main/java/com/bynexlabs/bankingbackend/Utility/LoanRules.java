@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
-import com.bynexlabs.bankingbackend.enums.LoanFeeType;
+import com.bynexlabs.bankingbackend.constant.LoanFeeType;
 import com.bynexlabs.bankingbackend.models.AmortizationSchedule;
 
 import java.math.BigDecimal;

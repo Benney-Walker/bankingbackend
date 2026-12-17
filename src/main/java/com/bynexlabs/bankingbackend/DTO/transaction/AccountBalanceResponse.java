@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.DTO.transaction;
 
-import com.bynexlabs.bankingbackend.enums.AccountStatus;
-import com.bynexlabs.bankingbackend.enums.AccountType;
+import com.bynexlabs.bankingbackend.constant.AccountStatus;
+import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 
 import java.math.BigDecimal;

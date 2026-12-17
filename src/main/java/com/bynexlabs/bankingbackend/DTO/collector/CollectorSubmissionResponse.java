@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.collector;
 
-import com.bynexlabs.bankingbackend.enums.CollectorSubmissionStatus;
+import com.bynexlabs.bankingbackend.constant.CollectorSubmissionStatus;
 import com.bynexlabs.bankingbackend.models.CollectorSubmission;
 
 import java.math.BigDecimal;

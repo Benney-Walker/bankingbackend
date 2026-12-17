@@ -11,11 +11,11 @@ import com.bynexlabs.bankingbackend.Repository.StaffRolesRepo;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.Utility.IdGenerator;
-import com.bynexlabs.bankingbackend.enums.AuditAction;
-import com.bynexlabs.bankingbackend.enums.AuditTargetType;
-import com.bynexlabs.bankingbackend.enums.Id_Type;
-import com.bynexlabs.bankingbackend.enums.Roles;
-import com.bynexlabs.bankingbackend.enums.StaffStatus;
+import com.bynexlabs.bankingbackend.constant.AuditAction;
+import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.Id_Type;
+import com.bynexlabs.bankingbackend.constant.Roles;
+import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.models.StaffRoles;
 import org.junit.jupiter.api.BeforeEach;
@@ -184,7 +184,7 @@ class StaffServiceTest {
         when(idGenerator.generateId(Id_Type.STAFF_ID)).thenReturn("900001");
         when(branchRepo.findById(branch.getId())).thenReturn(Optional.of(branch));
 
-        String staffId = staffService.createFirstAdministrator(newStaff(List.of("COLLECTOR")));
+        String staffId = staffService.provisionManager(newStaff(List.of("COLLECTOR")));
 
         assertThat(staffId).isEqualTo("900001");
         ArgumentCaptor<Staff> savedStaff = ArgumentCaptor.forClass(Staff.class);
@@ -212,7 +212,7 @@ class StaffServiceTest {
         StaffDetails details = newStaff(List.of());
         details.setPhoneNumber("241234567");
 
-        assertThatThrownBy(() -> staffService.createFirstAdministrator(details))
+        assertThatThrownBy(() -> staffService.provisionManager(details))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Invalid phone number");
         verifyNoInteractions(staffRepo, idGenerator, staffRolesRepo, outboxService);

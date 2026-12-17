@@ -6,7 +6,7 @@ import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
-import com.bynexlabs.bankingbackend.service.FirstAdministratorProvisioningService;
+import com.bynexlabs.bankingbackend.service.ProvisioningService;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
@@ -33,7 +33,7 @@ class ProvisioningControllerTest {
     private static final int HTTP_CREATED = 201;
 
     @Mock
-    private FirstAdministratorProvisioningService provisioningService;
+    private ProvisioningService provisioningService;
 
     private ValidatorFactory validatorFactory;
 
@@ -57,7 +57,7 @@ class ProvisioningControllerTest {
         when(provisioningService.provision(request)).thenReturn(created);
 
         ResponseEntity<ProvisioningResponse> response =
-                controllerWithKey(CONFIGURED_KEY).provisionFirstAdministrator(CONFIGURED_KEY, request);
+                controllerWithKey(CONFIGURED_KEY).provisionUnion(CONFIGURED_KEY, request);
 
         assertThat(response.getStatusCode().value()).isEqualTo(HTTP_CREATED);
         assertThat(response.getBody()).isEqualTo(created);
@@ -68,7 +68,7 @@ class ProvisioningControllerTest {
     void wrongKeyIsRefusedBeforeTheBodyIsValidated() {
         ProvisioningController controller = controllerWithKey(CONFIGURED_KEY);
 
-        assertThatThrownBy(() -> controller.provisionFirstAdministrator("wrong", new ProvisioningRequest()))
+        assertThatThrownBy(() -> controller.provisionUnion("wrong", new ProvisioningRequest()))
                 .isInstanceOf(UnauthorizedException.class);
         verifyNoInteractions(provisioningService);
     }
@@ -77,7 +77,7 @@ class ProvisioningControllerTest {
     void provisioningOffAnswers404() {
         ProvisioningController controller = controllerWithKey("");
 
-        assertThatThrownBy(() -> controller.provisionFirstAdministrator(CONFIGURED_KEY, completeRequest()))
+        assertThatThrownBy(() -> controller.provisionUnion(CONFIGURED_KEY, completeRequest()))
                 .isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(provisioningService);
     }
@@ -88,7 +88,7 @@ class ProvisioningControllerTest {
         request.setMainBranchName(" ");
         ProvisioningController controller = controllerWithKey(CONFIGURED_KEY);
 
-        assertThatThrownBy(() -> controller.provisionFirstAdministrator(CONFIGURED_KEY, request))
+        assertThatThrownBy(() -> controller.provisionUnion(CONFIGURED_KEY, request))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Main branch name can't be empty");
         verifyNoInteractions(provisioningService);

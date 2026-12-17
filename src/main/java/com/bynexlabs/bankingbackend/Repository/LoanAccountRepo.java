@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Repository;
 
-import com.bynexlabs.bankingbackend.enums.LoanAccountStatus;
+import com.bynexlabs.bankingbackend.constant.LoanAccountStatus;
 import com.bynexlabs.bankingbackend.models.LoanAccount;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -35,8 +35,8 @@ public interface LoanAccountRepo extends JpaRepository<LoanAccount, UUID> {
     /** Active loans with an installment due on or before the given day that isn't fully paid. */
     @Query("""
             select distinct s.loanAccount.id from AmortizationSchedule s
-            where s.loanAccount.status = com.bynexlabs.bankingbackend.enums.LoanAccountStatus.ACTIVE
-              and s.status <> com.bynexlabs.bankingbackend.enums.ScheduleStatus.PAID
+            where s.loanAccount.status = com.bynexlabs.bankingbackend.constant.LoanAccountStatus.ACTIVE
+              and s.status <> com.bynexlabs.bankingbackend.constant.ScheduleStatus.PAID
               and s.dueDate <= :today
             """)
     List<UUID> findIdsWithInstallmentsDue(@Param("today") LocalDate today);

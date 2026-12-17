@@ -6,7 +6,7 @@ import java.util.UUID;
 public record ProvisioningResponse(
         String staffId,
 
-        UUID mainBranchId,
+        String jobId,
 
         boolean alreadyProvisioned) {
 }

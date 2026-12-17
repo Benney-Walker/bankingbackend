@@ -1,8 +1,8 @@
 package com.bynexlabs.bankingbackend.DTO.collector;
 
-import com.bynexlabs.bankingbackend.enums.CollectorPaymentType;
-import com.bynexlabs.bankingbackend.enums.TransactionStatus;
-import com.bynexlabs.bankingbackend.enums.TransactionType;
+import com.bynexlabs.bankingbackend.constant.CollectorPaymentType;
+import com.bynexlabs.bankingbackend.constant.TransactionStatus;
+import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.models.Transaction;
 
 import java.math.BigDecimal;

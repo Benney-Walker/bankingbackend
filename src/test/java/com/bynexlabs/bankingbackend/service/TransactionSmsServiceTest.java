@@ -2,7 +2,7 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.TransactionSmsEvent;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
-import com.bynexlabs.bankingbackend.enums.AccountType;
+import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 import com.bynexlabs.bankingbackend.models.Transaction;

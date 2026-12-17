@@ -2,9 +2,9 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.Repository.RefreshTokenRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
-import com.bynexlabs.bankingbackend.enums.Roles;
-import com.bynexlabs.bankingbackend.enums.SessionEndReason;
-import com.bynexlabs.bankingbackend.enums.StaffStatus;
+import com.bynexlabs.bankingbackend.constant.Roles;
+import com.bynexlabs.bankingbackend.constant.SessionEndReason;
+import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
 import com.bynexlabs.bankingbackend.models.RefreshToken;
 import com.bynexlabs.bankingbackend.models.Staff;

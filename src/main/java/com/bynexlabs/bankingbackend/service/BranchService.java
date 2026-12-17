@@ -4,8 +4,8 @@ import com.bynexlabs.bankingbackend.DTO.branch.BranchCreateRequest;
 import com.bynexlabs.bankingbackend.DTO.branch.BranchResponse;
 import com.bynexlabs.bankingbackend.DTO.provisioning.BranchInfo;
 import com.bynexlabs.bankingbackend.Repository.BranchRepo;
-import com.bynexlabs.bankingbackend.enums.AuditAction;
-import com.bynexlabs.bankingbackend.enums.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.AuditAction;
+import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.models.Branch;
 import lombok.RequiredArgsConstructor;
@@ -57,8 +57,13 @@ public class BranchService {
         }
 
         Branch branch = saveBranch(info.branchName(), info.location(), true);
-        auditLogService.recordSystem(AuditAction.BRANCH_CREATED, AuditTargetType.BRANCH, branch.getId(),
-                "Main branch " + branch.getName() + ", created with the first administrator");
+
+        auditLogService.recordSystem(
+                AuditAction.BRANCH_CREATED,
+                AuditTargetType.BRANCH, branch.getId(),
+                "Main branch " + branch.getName() +
+                        ", created with the first administrator"
+        );
         return branch;
     }
 

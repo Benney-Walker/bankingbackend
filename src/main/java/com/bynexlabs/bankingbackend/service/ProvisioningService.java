@@ -4,10 +4,10 @@ import com.bynexlabs.bankingbackend.DTO.provisioning.ManagerInfo;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffDetails;
-import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRolesRepo;
-import com.bynexlabs.bankingbackend.enums.Roles;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.models.Branch;
+import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.models.StaffRoles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,15 +27,15 @@ import java.util.UUID;
 @Slf4j
 @RequiredArgsConstructor
 @Service
-public class FirstAdministratorProvisioningService {
-
-    private final StaffRepo staffRepo;
+public class ProvisioningService {
 
     private final StaffRolesRepo staffRolesRepo;
 
     private final BranchService branchService;
 
     private final StaffService staffService;
+
+    private final LookUpService lookUpService;
 
     /**
      * Creates the main branch and the first administrator in one transaction: either both exist
@@ -46,31 +46,37 @@ public class FirstAdministratorProvisioningService {
     public ProvisioningResponse provision(String key, ProvisioningRequest request) {
 
         synchronized (key.intern()) {
-            StaffRoles existingManager = staffRolesRepo
-                    .findByRole(Roles.MANAGER).orElse(null);
-            LocalDate dob = LocalDate.parse(
-                    request.managerInfo().dateOfBirth(),
-                    DateTimeFormatter.ISO_DATE
-            );
-            if (existingManager != null &&
-                    existingManager.getStaff().getDateOfBirth().equals(dob)) {
+
+            List<StaffRoles> existingManager = lookUpService.getStaffRoles(Roles.MANAGER);
+            if (existingManager != null && !existingManager.isEmpty()) {
+
+                Staff firstManager = existingManager.get(0).getStaff();
                 return new ProvisioningResponse(
-                        existingManager.getStaff().getStaffId(),
-                        existingManager.getStaff().getBranch().getId(),
+                        firstManager.getStaffId(),
+                        key,
                         true
                 );
             }
 
-            Branch mainBranch = branchService.createMainBranch(request.branchInfo());
-            String staffId = staffService.createFirstAdministrator(toStaffDetails(request.managerInfo(), mainBranch.getId()));
+            LocalDate dob = LocalDate.parse(
+                    request.managerInfo().dateOfBirth(),
+                    DateTimeFormatter.ISO_DATE
+            );
 
-            log.info("First administrator {} provisioned with main branch {}", staffId, mainBranch.getId());
+            String staffId = staffService
+                    .provisionManager(toStaffDetails(request.managerInfo(),
+                            branchService.createMainBranch(request.branchInfo())
+                            ));
+
+            log.info(
+                    "First administrator {} provisioned with main branch {}",
+                    staffId, request.branchInfo().branchName());
             return new ProvisioningResponse(
-                    staffId, mainBranch.getId(), false);
+                    staffId, key, false);
         }
     }
 
-    private static StaffDetails toStaffDetails(ManagerInfo info, UUID mainBranchId) {
+    private static StaffDetails toStaffDetails(ManagerInfo info, Branch branch) {
         return StaffDetails.builder()
                 .firstName(info.firstName())
                 .middleName(info.middleName() == null ? " " : info.middleName())
@@ -80,7 +86,7 @@ public class FirstAdministratorProvisioningService {
                 .email(info.email())
                 .residentialAddress(info.residentialAddress())
                 .roles(List.of(Roles.MANAGER.name()))
-                .branchId(mainBranchId)
+                .branchId(branch.getId())
                 .build();
     }
 }

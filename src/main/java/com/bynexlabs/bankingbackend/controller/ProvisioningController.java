@@ -4,7 +4,7 @@ import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
-import com.bynexlabs.bankingbackend.service.FirstAdministratorProvisioningService;
+import com.bynexlabs.bankingbackend.service.ProvisioningService;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static com.bynexlabs.bankingbackend.constant.StaticResources.PROVISIONING_JOB;
+
 /**
  * Called by the company site, not by staff: no JWT (permitted in SecurityConfig), guarded by the
  * provisioning API key instead.
@@ -32,15 +34,14 @@ public class ProvisioningController {
 
     private final Validator validator;
 
-    private final FirstAdministratorProvisioningService provisioningService;
+    private final ProvisioningService provisioningService;
 
     private static final String PROVISIONING_KEY_HEADER = "X-Provisioning-Key";
 
-    private static final String RACE_CONDITION_KEY = " ";
-
     @PostMapping("/v1/set-up-server")
-    public ResponseEntity<ProvisioningResponse> provisionFirstAdministrator(
+    public ResponseEntity<ProvisioningResponse> provisionUnion(
             @RequestHeader(name = PROVISIONING_KEY_HEADER) String provisioningKey,
+            @RequestHeader(name = PROVISIONING_JOB) String jobId,
             @RequestBody ProvisioningRequest request) {
         // The key is checked before the body is validated (so no @Valid) or any database work
         // starts: a caller without it learns nothing, not even which fields are expected.
@@ -48,7 +49,7 @@ public class ProvisioningController {
         requireValid(request);
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(provisioningService.provision(RACE_CONDITION_KEY, request));
+                .body(provisioningService.provision(jobId, request));
     }
 
     private void requireValid(ProvisioningRequest request) {

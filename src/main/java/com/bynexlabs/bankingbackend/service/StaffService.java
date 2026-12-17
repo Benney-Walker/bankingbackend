@@ -16,12 +16,12 @@ import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.Utility.IdGenerator;
 import com.bynexlabs.bankingbackend.Utility.PhoneNumberRules;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
-import com.bynexlabs.bankingbackend.enums.AuditAction;
-import com.bynexlabs.bankingbackend.enums.AuditTargetType;
-import com.bynexlabs.bankingbackend.enums.Id_Type;
-import com.bynexlabs.bankingbackend.enums.Roles;
-import com.bynexlabs.bankingbackend.enums.SessionEndReason;
-import com.bynexlabs.bankingbackend.enums.StaffStatus;
+import com.bynexlabs.bankingbackend.constant.AuditAction;
+import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.Id_Type;
+import com.bynexlabs.bankingbackend.constant.Roles;
+import com.bynexlabs.bankingbackend.constant.SessionEndReason;
+import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
 import com.bynexlabs.bankingbackend.models.Branch;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -298,7 +298,7 @@ public class StaffService {
      * @return the new administrator's staff ID
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public String createFirstAdministrator(StaffDetails info) {
+    public String provisionManager(StaffDetails info) {
 
         LocalDate dob = parseDateOfBirth(info.getDateOfBirth());
 

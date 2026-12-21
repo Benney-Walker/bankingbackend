@@ -58,11 +58,6 @@ public class ProvisioningService {
                 );
             }
 
-            LocalDate dob = LocalDate.parse(
-                    request.managerInfo().dateOfBirth(),
-                    DateTimeFormatter.ISO_DATE
-            );
-
             String staffId = staffService
                     .provisionManager(toStaffDetails(request.managerInfo(),
                             branchService.createMainBranch(request.branchInfo())

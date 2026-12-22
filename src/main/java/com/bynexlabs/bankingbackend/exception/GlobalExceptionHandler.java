@@ -1,8 +1,10 @@
 package com.bynexlabs.bankingbackend.exception;
 
+import com.bynexlabs.bankingbackend.Utility.ErrorBodyFactory;
 import com.bynexlabs.bankingbackend.Utility.KycUploadRules;
 import com.bynexlabs.bankingbackend.service.PermissionDeniedRecorder;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -13,6 +15,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -24,19 +27,24 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Every error the API returns uses one body shape, which the desktop and mobile clients rely on:
- * {@code {timestamp, status, error, message, path}}. Validation failures add an {@code errors}
- * map of field to message. CustomAuthEntryPoint and CustomAccessDeniedHandler write the same
- * shape for 401/403 responses raised by the security filters, which never reach this class.
+ * Every error the API returns uses one body shape, built by ErrorBodyFactory (owner decisions
+ * 2026-12-22, as the company backend): {@code {timestamp, status, error, message, path, code}}.
+ * Validation failures have the field-to-message map as {@code message} and no code. 401 and 403
+ * carry a code. CustomAuthEntryPoint and CustomAccessDeniedHandler write the same shape for
+ * 401/403 responses raised by the security filters, which never reach this class.
  */
 @Slf4j
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
+
+    private static final String UNSUPPORTED_MEDIA_TYPE_MESSAGE = "Send the request body as application/json";
+
+    private final ErrorBodyFactory errorBodyFactory;
 
     private static final int LOCK_AFTER = 5;
 
@@ -61,21 +69,21 @@ public class GlobalExceptionHandler {
         if (ex.getStatus() == HttpStatus.FORBIDDEN) {
             recordRefusal(request, ex.getMessage());
         }
-        return error(ex.getStatus(), ex.getMessage(), request);
+        return errorFor(ex.getStatus(), ex.getMessage(), request);
     }
 
     // An inactive account gets the same answer as a wrong password, so the login endpoint
     // doesn't reveal which staff IDs exist or have been deactivated.
     @ExceptionHandler({BadCredentialsException.class, DisabledException.class})
     public ResponseEntity<Map<String, Object>> handleBadCredentials(HttpServletRequest request) {
-        return error(HttpStatus.UNAUTHORIZED, "Invalid ID or password", request);
+        return errorWithStatusCode(HttpStatus.UNAUTHORIZED, "Invalid ID or password", request);
     }
 
     // Owner decisions 2026-11-24: 5 wrong passwords in a row lock the account until an
     // administrator unlocks it. Already audited as a failed sign-in, so not as a refusal too.
     @ExceptionHandler(LockedException.class)
     public ResponseEntity<Map<String, Object>> handleLocked(HttpServletRequest request) {
-        return error(HttpStatus.FORBIDDEN, "This account is locked after " + LOCK_AFTER
+        return errorWithStatusCode(HttpStatus.FORBIDDEN, "This account is locked after " + LOCK_AFTER
                 + " wrong passwords. Ask an administrator to unlock it", request);
     }
 
@@ -86,7 +94,7 @@ public class GlobalExceptionHandler {
         String principal = request.getUserPrincipal() != null ? request.getUserPrincipal().getName() : "anonymous";
         log.warn("Access denied for '{}' on {} {}", principal, request.getMethod(), request.getRequestURI());
         recordRefusal(request, "Not allowed for this role");
-        return error(HttpStatus.FORBIDDEN, "You do not have permission to perform this action", request);
+        return errorWithStatusCode(HttpStatus.FORBIDDEN, "You do not have permission to perform this action", request);
     }
 
     // Since Spring Framework 6.1, unknown paths raise NoResourceFoundException rather than
@@ -106,14 +114,19 @@ public class GlobalExceptionHandler {
             fieldErrors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
         }
 
-        ResponseEntity<Map<String, Object>> response = error(HttpStatus.BAD_REQUEST, fieldErrors, request);
-        response.getBody().put("errors", fieldErrors);
-        return response;
+        // The field map is the message, with no code (owner decision 2026-12-22, as the company backend).
+        return error(HttpStatus.BAD_REQUEST, fieldErrors, request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleUnreadableBody(HttpServletRequest request) {
         return error(HttpStatus.BAD_REQUEST, "Request body is missing or malformed", request);
+    }
+
+    // A body that isn't JSON (owner decision 2026-12-22); without this it fell through to a 500.
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> handleMediaTypeNotSupported(HttpServletRequest request) {
+        return error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_MEDIA_TYPE_MESSAGE, request);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -164,12 +177,19 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<Map<String, Object>> error(HttpStatus status, Object message, HttpServletRequest request) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("timestamp", LocalDateTime.now());
-        body.put("status", status.value());
-        body.put("error", status.getReasonPhrase());
-        body.put("message", message);
-        body.put("path", request.getRequestURI());
-        return ResponseEntity.status(status).body(body);
+        return ResponseEntity.status(status).body(errorBodyFactory.create(status, message, request.getRequestURI()));
+    }
+
+    // Owner decision 2026-12-22: 401 and 403 always carry a code. Until the approved code table
+    // is built, the code is the status name, as in the company backend.
+    private ResponseEntity<Map<String, Object>> errorWithStatusCode(HttpStatus status, String message,
+                                                                  HttpServletRequest request) {
+        return ResponseEntity.status(status).body(
+                errorBodyFactory.createWithCode(status, message, request.getRequestURI(), status.name()));
+    }
+
+    private ResponseEntity<Map<String, Object>> errorFor(HttpStatus status, String message, HttpServletRequest request) {
+        boolean authenticationOrPermission = status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN;
+        return authenticationOrPermission ? errorWithStatusCode(status, message, request) : error(status, message, request);
     }
 }

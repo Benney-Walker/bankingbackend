@@ -2,6 +2,7 @@ package com.bynexlabs.bankingbackend.controller;
 
 import com.bynexlabs.bankingbackend.DTO.auth.TokenResponse;
 import com.bynexlabs.bankingbackend.DTO.auth.LoginResponse;
+import com.bynexlabs.bankingbackend.Utility.ErrorBodyFactory;
 import com.bynexlabs.bankingbackend.exception.GlobalExceptionHandler;
 import com.bynexlabs.bankingbackend.service.AuthService;
 import com.bynexlabs.bankingbackend.service.PasswordResetService;
@@ -45,7 +46,7 @@ class AuthControllerTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(new AuthController(authService, passwordResetService))
-                .setControllerAdvice(new GlobalExceptionHandler())
+                .setControllerAdvice(new GlobalExceptionHandler(new ErrorBodyFactory()))
                 .build();
     }
 

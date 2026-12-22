@@ -170,25 +170,32 @@ Staff responses contain `staffId`, `firstName`, `middleName`, `lastName`, `dateO
 
 ### Error responses
 
-Every error uses the same JSON body:
+Every error uses the same JSON body (owner decisions 2026-12-22, as the company backend), built by `ErrorBodyFactory`:
 
 ```json
 {
-  "timestamp": "2026-11-06T23:40:12.123",
-  "status": 409,
-  "error": "Conflict",
-  "message": "A member with this phone number already exists.",
-  "path": "/api/member/v1/add-member"
+  "timestamp": "2026-12-22T09:30:00.123Z",
+  "status": 401,
+  "error": "Unauthorized",
+  "message": "Sign in required, or your session has expired",
+  "path": "/api/staff/v1/me",
+  "code": "UNAUTHORIZED"
 }
 ```
 
+- `timestamp` is UTC, with `Z`.
+- `code`: every 401 and 403 carries one (for now the status name). Other errors get their specific code once the error-code table is approved.
+- Validation failures (400) have the field → message map as `message`, and no code.
+- The security filters' 401/403 bodies are written with the JSON mapper (`JsonErrorResponder`) and fixed messages: "Sign in required, or your session has expired" / "You do not have permission to perform this action".
+
 | Status | When |
 |---|---|
-| 400 | Validation failure (`message` and `errors` are a field → message map), malformed or missing JSON body, missing parameter or multipart part, wrongly typed value (e.g. a bad UUID in the path), invalid staff or member phone number (must be exactly 10 digits starting with 0), staff date of birth not in yyyy-MM-dd format, unknown staff role, staff list `page`/`size` out of range |
+| 400 | Validation failure (`message` is a field → message map), malformed or missing JSON body, missing parameter or multipart part, wrongly typed value (e.g. a bad UUID in the path), invalid staff or member phone number (must be exactly 10 digits starting with 0), staff date of birth not in yyyy-MM-dd format, unknown staff role, staff list `page`/`size` out of range |
 | 401 | Wrong staff ID or password (an inactive account gets the same response), invalid, used or revoked refresh token, a missing/expired access token, an access token from a session that has ended (logout, daily approval, password reset, deactivation, role change), or a token belonging to staff who are no longer active |
 | 403 | Authenticated, but the staff member's role isn't allowed to call the endpoint, or a rule limits the action to a particular staff member (KYC re-upload after rejection) |
 | 404 | Unknown path, or a record that doesn't exist (e.g. an unknown staff ID or member, or manual KYC approval for an unknown member) |
 | 405 | HTTP method not supported by the endpoint |
+| 415 | Request body that isn't JSON ("Send the request body as application/json") |
 | 413 | Uploaded file larger than 5 MB |
 | 409 | Duplicate staff (name + date of birth, phone, email), duplicate member phone, a second KYC submission for the same member; an administrator deactivating themselves or removing their own `ADMINISTRATOR` role; any change that would leave no active administrator |
 | 500 | Anything unexpected; the body never contains internal details, which are logged instead |

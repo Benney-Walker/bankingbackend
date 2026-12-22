@@ -11,18 +11,26 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GlobalExceptionHandlerTest {
 
-    private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+    private static final Instant NOW = Instant.parse("2026-12-22T09:30:00Z");
+
+    private GlobalExceptionHandler handler;
 
     private MockHttpServletRequest request;
 
     @BeforeEach
     void setUp() {
+        ErrorBodyFactory errorBodyFactory = new ErrorBodyFactory();
+        errorBodyFactory.clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        handler = new GlobalExceptionHandler(errorBodyFactory);
         request = new MockHttpServletRequest("POST", "/api/member/v1/add-member");
     }
 
@@ -34,6 +42,8 @@ class GlobalExceptionHandlerTest {
         assertThat(body.get("error")).isEqualTo(error);
         assertThat(body.get("message")).isEqualTo(message);
         assertThat(body.get("path")).isEqualTo("/api/member/v1/add-member");
+        // Owner decision 2026-12-22: UTC with Z.
+        assertThat(body.get("timestamp")).isEqualTo("2026-12-22T09:30:00Z");
     }
 
     @Test
@@ -42,6 +52,7 @@ class GlobalExceptionHandlerTest {
                 handler.handleApiException(new ConflictException("Email already exist"), request);
 
         assertStandardBody(response, 409, "Conflict", "Email already exist");
+        assertThat(response.getBody()).doesNotContainKey("code");
     }
 
     @Test
@@ -57,6 +68,7 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<Map<String, Object>> response = handler.handleAccessDenied(request);
 
         assertStandardBody(response, 403, "Forbidden", "You do not have permission to perform this action");
+        assertThat(response.getBody().get("code")).isEqualTo("FORBIDDEN");
     }
 
     @Test
@@ -80,6 +92,7 @@ class GlobalExceptionHandlerTest {
                 handler.handleApiException(new UnauthorizedException("Invalid refresh token"), request);
 
         assertStandardBody(response, 401, "Unauthorized", "Invalid refresh token");
+        assertThat(response.getBody().get("code")).isEqualTo("UNAUTHORIZED");
     }
 
     @Test
@@ -87,6 +100,23 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<Map<String, Object>> response = handler.handleBadCredentials(request);
 
         assertStandardBody(response, 401, "Unauthorized", "Invalid ID or password");
+        assertThat(response.getBody().get("code")).isEqualTo("UNAUTHORIZED");
+    }
+
+    @Test
+    void lockedAccountIsForbiddenWithCode() {
+        ResponseEntity<Map<String, Object>> response = handler.handleLocked(request);
+
+        assertStandardBody(response, 403, "Forbidden",
+                "This account is locked after 5 wrong passwords. Ask an administrator to unlock it");
+        assertThat(response.getBody().get("code")).isEqualTo("FORBIDDEN");
+    }
+
+    @Test
+    void bodyThatIsNotJsonIsUnsupportedMediaType() {
+        ResponseEntity<Map<String, Object>> response = handler.handleMediaTypeNotSupported(request);
+
+        assertStandardBody(response, 415, "Unsupported Media Type", "Send the request body as application/json");
     }
 
     @Test

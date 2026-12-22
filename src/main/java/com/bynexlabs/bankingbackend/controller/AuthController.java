@@ -1,12 +1,20 @@
 package com.bynexlabs.bankingbackend.controller;
 
-import com.bynexlabs.bankingbackend.DTO.auth.*;
+import com.bynexlabs.bankingbackend.DTO.auth.LoginRequest;
+import com.bynexlabs.bankingbackend.DTO.auth.NewPassword;
+import com.bynexlabs.bankingbackend.DTO.auth.PasswordResetCodeConfirm;
+import com.bynexlabs.bankingbackend.DTO.auth.PasswordResetRequest;
+import com.bynexlabs.bankingbackend.DTO.auth.RefreshRequest;
 import com.bynexlabs.bankingbackend.service.AuthService;
 import com.bynexlabs.bankingbackend.service.PasswordResetService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 

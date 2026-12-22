@@ -79,7 +79,8 @@ class StaffRolesAndStatusServiceTest {
 
     @BeforeEach
     void setUp() {
-        staffService = new StaffService(staffRepo, staffRolesRepo, idGenerator, new BCryptPasswordEncoder(), auditLogService, branchRepo, sessionService, outboxService);
+        staffService = new StaffService(staffRepo, staffRolesRepo, idGenerator, new BCryptPasswordEncoder(), auditLogService, branchRepo, sessionService, outboxService,
+                new LookUpService(staffRepo, branchRepo, staffRolesRepo));
     }
 
     private Staff staff(String staffId, StaffStatus status, Roles... roles) {
@@ -126,7 +127,7 @@ class StaffRolesAndStatusServiceTest {
 
         assertThatThrownBy(() -> staffService.deactivateStaff(TARGET, ACTING_ADMIN))
                 .isInstanceOf(ConflictException.class)
-                .hasMessage("At least one active ADMINISTRATOR is required");
+                .hasMessage("At least one active MANAGER is required");
         verify(staffRepo, never()).save(any());
     }
 
@@ -177,7 +178,7 @@ class StaffRolesAndStatusServiceTest {
         assertThatThrownBy(() -> staffService.updateStaffRoles(
                 ACTING_ADMIN, new StaffRolesRequest(List.of("AGENT")), ACTING_ADMIN))
                 .isInstanceOf(ConflictException.class)
-                .hasMessage("You cannot remove your own ADMINISTRATOR role");
+                .hasMessage("You cannot remove your own MANAGER role");
         verify(staffRolesRepo, never()).deleteAll(any());
     }
 
@@ -190,7 +191,7 @@ class StaffRolesAndStatusServiceTest {
         assertThatThrownBy(() -> staffService.updateStaffRoles(
                 TARGET, new StaffRolesRequest(List.of("AGENT")), ACTING_ADMIN))
                 .isInstanceOf(ConflictException.class)
-                .hasMessage("At least one active ADMINISTRATOR is required");
+                .hasMessage("At least one active MANAGER is required");
     }
 
     @Test

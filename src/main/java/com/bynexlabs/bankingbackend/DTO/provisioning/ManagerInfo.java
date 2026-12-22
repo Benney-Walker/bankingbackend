@@ -1,6 +1,7 @@
 package com.bynexlabs.bankingbackend.DTO.provisioning;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 
 public record ManagerInfo(
 
@@ -25,6 +26,7 @@ public record ManagerInfo(
         String residentialAddress,
 
         @NotBlank(message = "Gender cannot be null")
+        @Pattern(regexp = "(?i)MALE|FEMALE", message = "Gender must be MALE or FEMALE")
         String gender
 ) {
 }

@@ -19,7 +19,7 @@ public interface AmortizationScheduleRepo extends JpaRepository<AmortizationSche
     @Query("""
             select s from AmortizationSchedule s
             where s.loanAccount.id = :loanId
-              and s.status <> com.bynexlabs.bankingbackend.enums.ScheduleStatus.PAID
+              and s.status <> com.bynexlabs.bankingbackend.constant.ScheduleStatus.PAID
               and s.dueDate <= :today
             order by s.installmentNumber
             """)

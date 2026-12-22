@@ -1,5 +1,7 @@
 package com.bynexlabs.bankingbackend.controller;
 
+import com.bynexlabs.bankingbackend.DTO.provisioning.BranchInfo;
+import com.bynexlabs.bankingbackend.DTO.provisioning.ManagerInfo;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
@@ -18,8 +20,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
 
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -29,6 +29,8 @@ import static org.mockito.Mockito.when;
 class ProvisioningControllerTest {
 
     private static final String CONFIGURED_KEY = "k9Xq2vLr7TzW4mNs8bYc1dHf6gJp3aEu";
+
+    private static final String JOB_KEY = "5e8a2b1c-7f3d-4a6e-9b0c-1d2e3f4a5b6c";
 
     private static final int HTTP_CREATED = 201;
 
@@ -51,13 +53,13 @@ class ProvisioningControllerTest {
     }
 
     @Test
-    void validKeyAndRequestCreateTheAdministratorWith201() {
-        ProvisioningRequest request = completeRequest();
-        ProvisioningResponse created = new ProvisioningResponse("900001", UUID.randomUUID());
-        when(provisioningService.provision(request)).thenReturn(created);
+    void validKeyAndRequestCreateTheManagerWith201() {
+        ProvisioningRequest request = request(managerWithGender("FEMALE"), branch("Tarkwa"));
+        ProvisioningResponse created = new ProvisioningResponse("900001", JOB_KEY, false);
+        when(provisioningService.provision(JOB_KEY, request)).thenReturn(created);
 
         ResponseEntity<ProvisioningResponse> response =
-                controllerWithKey(CONFIGURED_KEY).provisionUnion(CONFIGURED_KEY, request);
+                controllerWithKey(CONFIGURED_KEY).provisionUnion(CONFIGURED_KEY, JOB_KEY, request);
 
         assertThat(response.getStatusCode().value()).isEqualTo(HTTP_CREATED);
         assertThat(response.getBody()).isEqualTo(created);
@@ -68,7 +70,7 @@ class ProvisioningControllerTest {
     void wrongKeyIsRefusedBeforeTheBodyIsValidated() {
         ProvisioningController controller = controllerWithKey(CONFIGURED_KEY);
 
-        assertThatThrownBy(() -> controller.provisionUnion("wrong", new ProvisioningRequest()))
+        assertThatThrownBy(() -> controller.provisionUnion("wrong", JOB_KEY, new ProvisioningRequest(null, null)))
                 .isInstanceOf(UnauthorizedException.class);
         verifyNoInteractions(provisioningService);
     }
@@ -77,20 +79,32 @@ class ProvisioningControllerTest {
     void provisioningOffAnswers404() {
         ProvisioningController controller = controllerWithKey("");
 
-        assertThatThrownBy(() -> controller.provisionUnion(CONFIGURED_KEY, completeRequest()))
+        assertThatThrownBy(() -> controller.provisionUnion(CONFIGURED_KEY, JOB_KEY,
+                request(managerWithGender("FEMALE"), branch("Tarkwa"))))
                 .isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(provisioningService);
     }
 
+    // The fields inside managerInfo and branchInfo are checked, not only that both are present.
     @Test
-    void incompleteRequestWithTheRightKeyIsRefusedWith400() {
-        ProvisioningRequest request = completeRequest();
-        request.setMainBranchName(" ");
+    void blankFieldInsideTheRequestIsRefusedWith400() {
         ProvisioningController controller = controllerWithKey(CONFIGURED_KEY);
 
-        assertThatThrownBy(() -> controller.provisionUnion(CONFIGURED_KEY, request))
+        assertThatThrownBy(() -> controller.provisionUnion(CONFIGURED_KEY, JOB_KEY,
+                request(managerWithGender("FEMALE"), branch(" "))))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessage("Main branch name can't be empty");
+                .hasMessage("Branch name cannot be empty");
+        verifyNoInteractions(provisioningService);
+    }
+
+    @Test
+    void genderOtherThanMaleOrFemaleIsRefusedWith400() {
+        ProvisioningController controller = controllerWithKey(CONFIGURED_KEY);
+
+        assertThatThrownBy(() -> controller.provisionUnion(CONFIGURED_KEY, JOB_KEY,
+                request(managerWithGender("OTHER"), branch("Tarkwa"))))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Gender must be MALE or FEMALE");
         verifyNoInteractions(provisioningService);
     }
 
@@ -98,16 +112,16 @@ class ProvisioningControllerTest {
         return new ProvisioningController(new ProvisioningKeyVerifier(configuredKey), validator, provisioningService);
     }
 
-    private static ProvisioningRequest completeRequest() {
-        return ProvisioningRequest.builder()
-                .firstName("Ama")
-                .lastName("Mensah")
-                .dateOfBirth("1985-06-14")
-                .phoneNumber("0241234567")
-                .email("ama.mensah@example.com")
-                .residentialAddress("Tarkwa")
-                .mainBranchName("Tarkwa")
-                .mainBranchLocation("Tarkwa, Western Region")
-                .build();
+    private static ProvisioningRequest request(ManagerInfo manager, BranchInfo branch) {
+        return new ProvisioningRequest(manager, branch);
+    }
+
+    private static ManagerInfo managerWithGender(String gender) {
+        return new ManagerInfo("Ama", "Serwaa", "Mensah", "1985-06-14", "0241234567",
+                "ama.mensah@example.com", "Tarkwa", gender);
+    }
+
+    private static BranchInfo branch(String name) {
+        return new BranchInfo(name, "Tarkwa, Western Region");
     }
 }

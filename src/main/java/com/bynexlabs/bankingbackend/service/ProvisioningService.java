@@ -4,7 +4,8 @@ import com.bynexlabs.bankingbackend.DTO.provisioning.ManagerInfo;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffDetails;
-import com.bynexlabs.bankingbackend.Repository.StaffRolesRepo;
+import com.bynexlabs.bankingbackend.Repository.StaffRepo;
+import com.bynexlabs.bankingbackend.constant.Gender;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.models.Branch;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -14,10 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.UUID;
+import java.util.Locale;
 
 /**
  * Sets up a new organization's first administrator and main branch, once (owner decisions
@@ -29,7 +28,7 @@ import java.util.UUID;
 @Service
 public class ProvisioningService {
 
-    private final StaffRolesRepo staffRolesRepo;
+    private final StaffRepo staffRepo;
 
     private final BranchService branchService;
 
@@ -44,31 +43,36 @@ public class ProvisioningService {
      */
     @Transactional
     public ProvisioningResponse provision(String key, ProvisioningRequest request) {
+        // A database lock, held until this transaction ends: requests with different job keys, or
+        // on another server, wait here too, so only one manager can ever be created.
+        staffRepo.lockFirstAdministratorProvisioning();
 
-        synchronized (key.intern()) {
+        List<StaffRoles> existingManager = lookUpService.getStaffRoles(Roles.MANAGER);
+        if (existingManager != null && !existingManager.isEmpty()) {
 
-            List<StaffRoles> existingManager = lookUpService.getStaffRoles(Roles.MANAGER);
-            if (existingManager != null && !existingManager.isEmpty()) {
-
-                Staff firstManager = existingManager.get(0).getStaff();
-                return new ProvisioningResponse(
-                        firstManager.getStaffId(),
-                        key,
-                        true
-                );
-            }
-
-            String staffId = staffService
-                    .provisionManager(toStaffDetails(request.managerInfo(),
-                            branchService.createMainBranch(request.branchInfo())
-                            ));
-
-            log.info(
-                    "First administrator {} provisioned with main branch {}",
-                    staffId, request.branchInfo().branchName());
+            Staff firstManager = existingManager.get(0).getStaff();
             return new ProvisioningResponse(
-                    staffId, key, false);
+                    firstManager.getStaffId(),
+                    key,
+                    true
+            );
         }
+
+        String staffId = staffService
+                .provisionManager(toStaffDetails(request.managerInfo(),
+                                branchService.createMainBranch(request.branchInfo())),
+                        toGender(request.managerInfo().gender()));
+
+        log.info(
+                "First administrator {} provisioned with main branch {}",
+                staffId, request.branchInfo().branchName());
+        return new ProvisioningResponse(
+                staffId, key, false);
+    }
+
+    // The request was validated as MALE or FEMALE in any case; stored upper case.
+    private static Gender toGender(String gender) {
+        return Gender.valueOf(gender.trim().toUpperCase(Locale.ROOT));
     }
 
     private static StaffDetails toStaffDetails(ManagerInfo info, Branch branch) {

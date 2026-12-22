@@ -464,6 +464,8 @@ Migrations are in `src/main/resources/db/migration` and are never edited once ap
 | V46 | Loans: product fee and guarantors count, `financial_settings.loan_min_membership_months`, application reviewer/purpose and statuses PENDING/APPROVED/REJECTED (one waiting per member), `loan_guarantor`, loan account member/interest/fee/payout link (one ACTIVE per member; the repayment account can be reused), installment `paid_at` and checks, `loan_repayment`, channel `SYSTEM`, amount parts `LOAN_PRINCIPAL`/`INTEREST`, posting rules for `LOAN_DISBURSEMENT` and `LOAN_REPAYMENT` |
 | V47 | Sign-in lockout (`staffs.failed_login_attempts`, `locked_at`); audit log entries older than 7 years can be deleted (still append-only otherwise); index on audit action |
 | V48 | `branch_table.is_main` (one main branch at most); branch names unique ignoring case. **Fails if two existing branches already share a name**: rename one first |
+| V49 | Renames `ADMINISTRATOR` rows in `staff_roles` to `MANAGER`, the role's new name |
+| V50 | `staffs.gender` (optional, `MALE` or `FEMALE`): the first manager's gender sent to `set-up-server` |
 
 ## Status
 

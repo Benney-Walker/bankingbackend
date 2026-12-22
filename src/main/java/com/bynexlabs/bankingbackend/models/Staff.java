@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.models;
 
+import com.bynexlabs.bankingbackend.constant.Gender;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -54,6 +55,11 @@ public class Staff {
     @Enumerated(EnumType.STRING)
     @Column(name = "staff_status", length = 20)
     private StaffStatus staffStatus;
+
+    // Only set for the first manager, sent by the company backend (V50); add-staff doesn't collect it.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "gender", length = 10)
+    private Gender gender;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;

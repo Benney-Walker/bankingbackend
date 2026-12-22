@@ -13,6 +13,7 @@ import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.Utility.IdGenerator;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.Gender;
 import com.bynexlabs.bankingbackend.constant.Id_Type;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
@@ -82,7 +83,8 @@ class StaffServiceTest {
 
     @BeforeEach
     void setUp() {
-        staffService = new StaffService(staffRepo, staffRolesRepo, idGenerator, passwordEncoder, auditLogService, branchRepo, sessionService, outboxService);
+        staffService = new StaffService(staffRepo, staffRolesRepo, idGenerator, passwordEncoder, auditLogService, branchRepo, sessionService, outboxService,
+                new LookUpService(staffRepo, branchRepo, staffRolesRepo));
         staffService.passwordResetUrl = "https://reset.example/password-reset";
     }
 
@@ -147,7 +149,7 @@ class StaffServiceTest {
         when(branchRepo.findById(branch.getId())).thenReturn(Optional.of(branch));
         when(branchRepo.lockById(branch.getId())).thenReturn(Optional.of(branch));
 
-        ResponseEntity<?> response = staffService.addNewStaff(newStaff(List.of("agent", "Administrator")));
+        ResponseEntity<?> response = staffService.addNewStaff(newStaff(List.of("agent", "Manager")));
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
 
@@ -158,6 +160,9 @@ class StaffServiceTest {
         assertThat(staff.getStaffStatus()).isEqualTo(StaffStatus.ACTIVE);
         // Owner decision 2026-11-15: a random password nobody knows, stored as a BCrypt hash.
         assertThat(staff.getPassword()).startsWith("$2");
+        // Names are stored upper case; add-staff doesn't collect a gender.
+        assertThat(staff.getFirstName()).isEqualTo("KOFI");
+        assertThat(staff.getGender()).isNull();
 
         verify(staffRolesRepo).saveAll(savedRoles.capture());
         assertThat(savedRoles.getValue())
@@ -173,7 +178,7 @@ class StaffServiceTest {
         assertThat(sms.getValue().getStaffId()).isEqualTo("900100");
         assertThat(sms.getValue().getPhoneNumber()).isEqualTo("0201234567");
         // Owner decisions 2026-11-24/28: the SMS links to the password reset website with the staff ID filled in.
-        assertThat(sms.getValue().getMessage()).isEqualTo("Hello Kofi, you've been added as staff at Tarkwa branch. "
+        assertThat(sms.getValue().getMessage()).isEqualTo("Hello KOFI, you've been added as staff at Tarkwa branch. "
                 + "Your staff ID is 900100. Set your password at https://reset.example/password-reset?staffId=900100 "
                 + "before you sign in.");
     }
@@ -184,7 +189,7 @@ class StaffServiceTest {
         when(idGenerator.generateId(Id_Type.STAFF_ID)).thenReturn("900001");
         when(branchRepo.findById(branch.getId())).thenReturn(Optional.of(branch));
 
-        String staffId = staffService.provisionManager(newStaff(List.of("COLLECTOR")));
+        String staffId = staffService.provisionManager(newStaff(List.of("COLLECTOR")), Gender.FEMALE);
 
         assertThat(staffId).isEqualTo("900001");
         ArgumentCaptor<Staff> savedStaff = ArgumentCaptor.forClass(Staff.class);
@@ -192,8 +197,10 @@ class StaffServiceTest {
         assertThat(savedStaff.getValue().getStaffStatus()).isEqualTo(StaffStatus.ACTIVE);
         assertThat(savedStaff.getValue().getPassword()).startsWith("$2");
         assertThat(savedStaff.getValue().getBranch()).isSameAs(branch);
+        // Owner decision 2026-12-22: the gender the company backend sends is stored.
+        assertThat(savedStaff.getValue().getGender()).isEqualTo(Gender.FEMALE);
 
-        // Always and only ADMINISTRATOR, whatever roles the details carry.
+        // Always and only MANAGER, whatever roles the details carry.
         verify(staffRolesRepo).saveAll(savedRoles.capture());
         assertThat(savedRoles.getValue()).extracting(StaffRoles::getRole).containsExactly(Roles.MANAGER);
 
@@ -212,7 +219,7 @@ class StaffServiceTest {
         StaffDetails details = newStaff(List.of());
         details.setPhoneNumber("241234567");
 
-        assertThatThrownBy(() -> staffService.provisionManager(details))
+        assertThatThrownBy(() -> staffService.provisionManager(details, Gender.MALE))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Invalid phone number");
         verifyNoInteractions(staffRepo, idGenerator, staffRolesRepo, outboxService);

@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.provisioning;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
 /**
@@ -9,9 +10,12 @@ import jakarta.validation.constraints.NotNull;
  * sets their own through the reset link in the welcome SMS.
  */
 public record ProvisioningRequest(
+        // @Valid so the fields inside are checked too, not only that the object is present.
+        @Valid
         @NotNull(message = "Manager information cannot be null")
         ManagerInfo managerInfo,
 
+        @Valid
         @NotNull(message = "Branch information cannot be null")
         BranchInfo branchInfo
 ) {}

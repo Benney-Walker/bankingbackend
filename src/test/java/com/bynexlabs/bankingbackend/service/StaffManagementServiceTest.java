@@ -71,7 +71,8 @@ class StaffManagementServiceTest {
 
     @BeforeEach
     void setUp() {
-        staffService = new StaffService(staffRepo, staffRolesRepo, idGenerator, new BCryptPasswordEncoder(), auditLogService, branchRepo, sessionService, outboxService);
+        staffService = new StaffService(staffRepo, staffRolesRepo, idGenerator, new BCryptPasswordEncoder(), auditLogService, branchRepo, sessionService, outboxService,
+                new LookUpService(staffRepo, branchRepo, staffRolesRepo));
     }
 
     private Staff existingStaff() {

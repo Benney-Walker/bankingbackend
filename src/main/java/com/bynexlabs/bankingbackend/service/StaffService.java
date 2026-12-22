@@ -18,6 +18,7 @@ import com.bynexlabs.bankingbackend.Utility.PhoneNumberRules;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.Gender;
 import com.bynexlabs.bankingbackend.constant.Id_Type;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.SessionEndReason;
@@ -169,7 +170,7 @@ public class StaffService {
                 && !requested.contains(Roles.MANAGER);
         if (losesAdministrator) {
             if (staffId.equals(actingStaffId)) {
-                throw new ConflictException("You cannot remove your own ADMINISTRATOR role");
+                throw new ConflictException("You cannot remove your own MANAGER role");
             }
             if (staff.getStaffStatus() == StaffStatus.ACTIVE) {
                 requireAnotherActiveAdministrator(staffId);
@@ -247,7 +248,7 @@ public class StaffService {
     private void requireAnotherActiveAdministrator(String staffId) {
         long others = staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.MANAGER, StaffStatus.ACTIVE, staffId);
         if (others == 0) {
-            throw new ConflictException("At least one active ADMINISTRATOR is required");
+            throw new ConflictException("At least one active MANAGER is required");
         }
     }
 
@@ -261,12 +262,11 @@ public class StaffService {
 
     // Owner rule (2026-11-14): a branch has at most one active agent (any number of collectors).
     // Locks the branch row first so two concurrent changes can't both pass the check.
-    private void requireNoOtherActiveAgent(Branch branch) {
-
-        long agents = staffRolesRepo
-                .countAllByStaff_Branch_IdAndStaff_StaffStatusAndRole(
-                        branch.getId(), StaffStatus.ACTIVE, Roles.AGENT
-                );
+    private void requireNoOtherActiveAgent(UUID branchId, String staffId) {
+        Branch branch = branchRepo.lockById(branchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
+        long agents = staffRolesRepo.countOtherStaffInBranchWithRoleAndStatus(
+                Roles.AGENT, StaffStatus.ACTIVE, branch.getId(), staffId);
         if (agents > 0) {
             throw new ConflictException("Branch " + branch.getName() + " already has an active agent");
         }
@@ -284,7 +284,7 @@ public class StaffService {
         List<Roles> roles = parseRoles(staffDetails.getRoles());
         requireValidRoleCombination(roles);
 
-        Staff staff = saveNewStaff(staffDetails, dob, roles);
+        Staff staff = saveNewStaff(staffDetails, dob, roles, null);
         auditLogService.record(AuditAction.STAFF_CREATED, AuditTargetType.STAFF, staff.getStaffId(), "Roles " + roles);
         return ResponseEntity.ok().build();
     }
@@ -298,7 +298,7 @@ public class StaffService {
      * @return the new administrator's staff ID
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public String provisionManager(StaffDetails info) {
+    public String provisionManager(StaffDetails info, Gender gender) {
 
         LocalDate dob = parseDateOfBirth(info.getDateOfBirth());
 
@@ -306,7 +306,7 @@ public class StaffService {
 
         List<Roles> roles = List.of(Roles.MANAGER);
 
-        Staff staff = saveNewStaff(info, dob, roles);
+        Staff staff = saveNewStaff(info, dob, roles, gender);
         auditLogService.recordSystem(AuditAction.FIRST_ADMINISTRATOR_PROVISIONED, AuditTargetType.STAFF,
                 staff.getStaffId(), "Provisioned by the company site, roles " + roles);
         return staff.getStaffId();
@@ -314,7 +314,7 @@ public class StaffService {
 
     // Shared by add-staff and first-administrator provisioning: duplicate checks, the branch and
     // agent rules, the staff row with its roles, and the welcome SMS. The caller audits.
-    private Staff saveNewStaff(StaffDetails info, LocalDate dob, List<Roles> roles) {
+    private Staff saveNewStaff(StaffDetails info, LocalDate dob, List<Roles> roles, Gender gender) {
         if (staffRepo.existsByFirstNameAndLastNameAndDateOfBirth(
                         info.getFirstName(), info.getLastName(), dob)) {
             throw new ConflictException("Staff already exist");
@@ -331,7 +331,7 @@ public class StaffService {
         Branch branch = lookUpService.getBranchDetails(info.getBranchId());
         if (roles.contains(Roles.AGENT)) {
             // A new staff member has no ID yet, so no existing staff is excluded.
-            requireNoOtherActiveAgent(branch);
+            requireNoOtherActiveAgent(branch.getId(), "");
         }
 
         String newStaffId = idGenerator.generateId(Id_Type.STAFF_ID);
@@ -349,6 +349,7 @@ public class StaffService {
                 .email(info.getEmail())
                 .password(hashedPassword)
                 .residentialAddress(info.getResidentialAddress())
+                .gender(gender)
                 .staffStatus(StaffStatus.ACTIVE)
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())

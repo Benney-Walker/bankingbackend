@@ -2,6 +2,7 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.branch.BranchCreateRequest;
 import com.bynexlabs.bankingbackend.DTO.branch.BranchResponse;
+import com.bynexlabs.bankingbackend.DTO.provisioning.BranchInfo;
 import com.bynexlabs.bankingbackend.Repository.BranchRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
@@ -56,7 +57,8 @@ class BranchServiceTest {
 
         BranchResponse created = branchService.createBranch(new BranchCreateRequest("  Takoradi ", " Market Circle "));
 
-        assertThat(created).isEqualTo(new BranchResponse(SAVED_BRANCH_ID, "Takoradi"));
+        // Names are stored trimmed and upper case.
+        assertThat(created).isEqualTo(new BranchResponse(SAVED_BRANCH_ID, "TAKORADI"));
         Branch saved = capturedSavedBranch();
         assertThat(saved.getLocation()).isEqualTo("Market Circle");
         assertThat(saved.isMain()).isFalse();
@@ -66,7 +68,7 @@ class BranchServiceTest {
 
     @Test
     void branchNameAlreadyTakenIsRefused() {
-        when(branchRepo.existsByNameIgnoreCase("Takoradi")).thenReturn(true);
+        when(branchRepo.existsByNameIgnoreCase("TAKORADI")).thenReturn(true);
 
         assertThatThrownBy(() -> branchService.createBranch(new BranchCreateRequest("Takoradi", "Market Circle")))
                 .isInstanceOf(ConflictException.class)
@@ -78,10 +80,10 @@ class BranchServiceTest {
     void mainBranchIsMarkedMainAndAuditedAsSystem() {
         when(branchRepo.save(any(Branch.class))).thenAnswer(invocation -> withSavedId(invocation.getArgument(0)));
 
-        Branch mainBranch = branchService.createMainBranch("Tarkwa", "Tarkwa, Western Region");
+        Branch mainBranch = branchService.createMainBranch(new BranchInfo("Tarkwa", "Tarkwa, Western Region"));
 
         assertThat(mainBranch.isMain()).isTrue();
-        assertThat(mainBranch.getName()).isEqualTo("Tarkwa");
+        assertThat(mainBranch.getName()).isEqualTo("TARKWA");
         verify(auditLogService).recordSystem(eq(AuditAction.BRANCH_CREATED), eq(AuditTargetType.BRANCH),
                 eq(SAVED_BRANCH_ID), any());
     }
@@ -90,7 +92,7 @@ class BranchServiceTest {
     void secondMainBranchIsRefused() {
         when(branchRepo.existsByMainTrue()).thenReturn(true);
 
-        assertThatThrownBy(() -> branchService.createMainBranch("Tarkwa", "Tarkwa, Western Region"))
+        assertThatThrownBy(() -> branchService.createMainBranch(new BranchInfo("Tarkwa", "Tarkwa, Western Region")))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("A main branch already exists");
         verify(branchRepo, never()).save(any());

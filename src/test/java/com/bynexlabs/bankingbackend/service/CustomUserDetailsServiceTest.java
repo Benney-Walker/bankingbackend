@@ -55,7 +55,7 @@ class CustomUserDetailsServiceTest {
 
         assertThat(user.getAuthorities())
                 .extracting(GrantedAuthority::getAuthority)
-                .containsExactlyInAnyOrder("ADMINISTRATOR", "AGENT");
+                .containsExactlyInAnyOrder("MANAGER", "AGENT");
         assertThat(user.isEnabled()).isTrue();
     }
 

@@ -42,6 +42,7 @@ Settings live in `src/main/resources/application.properties` as environment-vari
 | CORS | `CORS_ALLOWED_ORIGINS` (optional; comma-separated browser origins, no trailing slash. Defaults to the local dev server and the current Vercel app) |
 | API docs | `API_DOCS_ENABLED` (optional, default `false`): serve `/v3/api-docs` and Swagger UI. Leave off in production |
 | First-administrator provisioning | `PROVISIONING_API_KEY` (optional): the API key the company site sends to set up the first administrator. At least 32 characters; unset or shorter = provisioning off (404). Set the same value on the company site; remove it here once the first administrator exists. See "First administrator" |
+| Service status | `COMPANY_PUBLIC_KEY` (the company's Ed25519 public key, base64 X.509 DER; not a secret) and `PUBLIC_BASE_URL` (this backend's URL exactly as registered on the company side). Without both, the service-status endpoint answers 404. See "Service status" |
 
 `PUBLIC_URL` is still referenced in the properties file but nothing reads it; KYC documents are stored privately and referenced by object key.
 
@@ -77,16 +78,32 @@ X-Provisioning-Key: <PROVISIONING_API_KEY>
 - Only the first administrator must be on the main branch; later administrators can be on any branch (owner).
 - The API key is a first step; signed requests may replace it later (owner). Full contract for the company site: project doc "First Administrator Provisioning — Backend Contract".
 
+### Service status
+
+Owner decisions 2026-12-22; company backend contract C.2.2. Bynex Labs suspends or reactivates this credit union with a signed command:
+
+```
+PUT /api/provisioning/v1/service-status
+{ "command": "<compact JWS, EdDSA>" }
+```
+
+- **Checks** (any failure → 401 "Invalid service status command", nothing changes): `alg` exactly `EdDSA`; signature valid with `COMPANY_PUBLIC_KEY`; `iss` `bynexlabs` and `type` `service-status`; `aud` contains `PUBLIC_BASE_URL` exactly; not expired (60 s clock skew); `iat` at most 5 minutes ahead; valid for at most 10 minutes (`exp` − `iat`); `jti` present and never used before; `status` `SUSPENDED` or `ACTIVE`; `reason` at most 500 characters.
+- **Answers:** 200 `{ "status" }` (repeating the current status is fine); 400 when the body has no command; 401 as above; 404 when `COMPANY_PUBLIC_KEY` or `PUBLIC_BASE_URL` isn't set.
+- **Replays:** each `jti` is stored (`used_service_status_command`, V51) until the command could no longer pass, then deleted.
+- **While suspended:** the status is stored in the database (`service_status`, V51), so it survives restarts. Every request gets 403 with `"code": "SERVICE_SUSPENDED"` and "This credit union's service is suspended. Contact Bynex Labs.", sign-in and the password reset website included, except this endpoint and `/actuator/health`. The check runs right after CORS, before any token. The status is cached for 10 seconds; a change takes effect at once on the instance that applied it.
+- **API block only:** background jobs and queue consumers keep running, and suspension changes no data.
+- **Audit:** `SERVICE_SUSPENDED` / `SERVICE_REACTIVATED`, only when the status really changes.
+
 ## API (current)
 
-All endpoints except `/api/auth/**` and `/api/provisioning/**` (API key instead, see "First administrator") require `Authorization: Bearer <access token>`. Only ACTIVE staff can log in, refresh a token or use one. On every request the token's owner is loaded from the database and their current status and roles decide access, so deactivation and role changes take effect immediately; the `roles` claim inside the token is informational only.
+All endpoints except `/api/auth/**` and `/api/provisioning/**` (API key or signed command instead, see "First administrator" and "Service status") require `Authorization: Bearer <access token>`. Only ACTIVE staff can log in, refresh a token or use one. On every request the token's owner is loaded from the database and their current status and roles decide access, so deactivation and role changes take effect immediately; the `roles` claim inside the token is informational only.
 
 Access is set by URL in `SecurityConfig`:
 
 | Path | Roles |
 |---|---|
 | `/api/auth/**` | Public |
-| `/api/provisioning/**` | Public, but needs the provisioning API key (see "First administrator") |
+| `/api/provisioning/**` | Public, but needs the provisioning API key or a signed service-status command |
 | `/api/admin/**`, `/actuator/**` | ADMINISTRATOR |
 | `/api/staff/v1/add-staff` | ADMINISTRATOR |
 | `/api/branch/**` | ADMINISTRATOR, AGENT |
@@ -103,6 +120,7 @@ Access is set by URL in `SecurityConfig`:
 | POST | `/api/auth/v1/logout` | Body `{ "refreshToken" }`. Signs out this device (both apps): the session's refresh tokens stop working and its access tokens are refused at once. Always 204 |
 | POST | `/api/auth/v1/password-reset/request-code` | Body `{ "staffId" }`. Texts a 6-digit code (Vynfy) to an ACTIVE staff member. Unknown or inactive staff ID → 400; again within a minute → 409; SMS failure → 500 |
 | POST | `/api/auth/v1/password-reset/confirm-code` | Body `{ "staffId", "code" }`. Code valid 10 minutes, 3 wrong attempts. Returns a short-lived reset token (`JWT_RESET_EXPIRATION`). Wrong or expired code → 400 |
+| PUT | `/api/provisioning/v1/service-status` | The company backend only. Body `{ "command": "<signed JWS>" }`; suspends or reactivates the service. See "Service status" |
 | PUT | `/api/auth/v1/password-reset/new-password` | Body `{ "newPassword", "resetToken" }`. Password 8–72 characters, can't be the current one (409). Invalid reset token → 401 |
 | POST | `/api/staff/v1/add-staff` | ADMINISTRATOR only. Create a staff member or collector in a branch (`branchId`); roles `ADMINISTRATOR`, `AGENT`, `COLLECTOR`. `COLLECTOR` can't be combined with another role (400); a branch can have only one active agent (409). **No password** (owner decision 2026-11-15): the backend sets a random one nobody sees, and the new staff member is texted their staff ID; they set their own password through password reset before signing in. See "Adding staff" |
 | GET | `/api/branch/v1/all` | ADMINISTRATOR and AGENT. Every branch as `[{ "id", "name" }]` (owner decision 2026-11-16), by name, for add-staff and member registration |
@@ -423,6 +441,7 @@ Business actions are recorded in the `audit_log` table (V22), in the same databa
 | `LOAN_APPLICATION_SUBMITTED`, `LOAN_APPROVED`, `LOAN_REJECTED` | A loan application was entered, approved (amount, fee, interest, account paid into) or rejected (reason); target `LOAN_APPLICATION` |
 | `LOGIN_SUCCEEDED`, `LOGIN_FAILED` | Owner decisions 2026-11-24: a sign-in (which app), or a refused one (wrong password with the count, account locked, account not active). A failed attempt has no actor, since nobody was verified |
 | `STAFF_LOCKED`, `STAFF_UNLOCKED` | Locked after 5 wrong passwords; unlocked by an administrator |
+| `SERVICE_SUSPENDED`, `SERVICE_REACTIVATED` | Bynex Labs changed the service status (no actor; target `SERVICE` with the company's reference, the command ID and reason). Repeating the current status isn't logged |
 | `PERMISSION_DENIED` | A request refused with 403: actor (if signed in), target `REQUEST` (`METHOD /path`) and the reason. Written in its own transaction, so it's kept though the request failed |
 
 Passwords, reset codes and document contents are never written to the log. **Reading:** administrators, `GET /api/admin/v1/audit-log` with filters. **Retention (owner, 2026-11-24):** entries are kept 7 years; `AuditLogRetentionJob` deletes older ones daily, and the database (V47) refuses any other change or deletion.
@@ -473,6 +492,7 @@ Migrations are in `src/main/resources/db/migration` and are never edited once ap
 | V48 | `branch_table.is_main` (one main branch at most); branch names unique ignoring case. **Fails if two existing branches already share a name**: rename one first |
 | V49 | Renames `ADMINISTRATOR` rows in `staff_roles` to `MANAGER`, the role's new name |
 | V50 | `staffs.gender` (optional, `MALE` or `FEMALE`): the first manager's gender sent to `set-up-server` |
+| V51 | `service_status` (one row, seeded `ACTIVE`) and `used_service_status_command` (command IDs until expiry): service status set by Bynex Labs |
 
 ## Status
 

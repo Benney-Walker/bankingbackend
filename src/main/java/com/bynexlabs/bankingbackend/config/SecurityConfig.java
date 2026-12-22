@@ -2,8 +2,10 @@ package com.bynexlabs.bankingbackend.config;
 
 import com.bynexlabs.bankingbackend.Utility.CustomAccessDeniedHandler;
 import com.bynexlabs.bankingbackend.Utility.CustomAuthEntryPoint;
+import com.bynexlabs.bankingbackend.Utility.JsonErrorResponder;
 import com.bynexlabs.bankingbackend.Utility.JwtAuthenticationFilter;
 import com.bynexlabs.bankingbackend.constant.Roles;
+import com.bynexlabs.bankingbackend.service.ServiceStatusService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +23,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 
 import java.util.List;
 
@@ -38,6 +41,10 @@ public class SecurityConfig {
     private final CustomAccessDeniedHandler customAccessDeniedHandler;
 
     private final CustomAuthEntryPoint customAuthEntryPoint;
+
+    private final ServiceStatusService serviceStatusService;
+
+    private final JsonErrorResponder jsonErrorResponder;
 
     // Browser origins allowed to call the API (comma-separated in app.cors.allowed-origins).
     // Origins never end with a slash; "https://example.app/" would never match a request.
@@ -75,9 +82,9 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
-                        // First-administrator provisioning (owner decisions 2026-12-04): called by the
-                        // company site, which has no staff token. Guarded by the provisioning API key
-                        // (ProvisioningKeyVerifier), and refused once any administrator exists.
+                        // Called by the company backend, which has no staff token: manager provisioning,
+                        // guarded by the provisioning API key (ProvisioningKeyVerifier); and service
+                        // status, authenticated by its Ed25519 signature (contract C.2.2).
                         .requestMatchers("/api/provisioning/**").permitAll()
                         // API docs: served only when API_DOCS_ENABLED=true (otherwise 404).
                         .requestMatchers(API_DOCS_PATHS).permitAll()
@@ -109,6 +116,10 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 ).sessionManagement( session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                ).addFilterAfter(
+                        // Suspension is checked before any token, right after CORS (contract C.2.2).
+                        new ServiceSuspensionFilter(serviceStatusService, jsonErrorResponder),
+                        CorsFilter.class
                 ).addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class

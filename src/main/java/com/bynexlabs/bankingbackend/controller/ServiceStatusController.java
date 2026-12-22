@@ -4,6 +4,7 @@ import com.bynexlabs.bankingbackend.DTO.servicestatus.ServiceStatusCommandReques
 import com.bynexlabs.bankingbackend.DTO.servicestatus.ServiceStatusResponse;
 import com.bynexlabs.bankingbackend.DTO.servicestatus.VerifiedServiceStatusCommand;
 import com.bynexlabs.bankingbackend.Utility.ServiceStatusCommandVerifier;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.service.ServiceStatusService;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,7 @@ public class ServiceStatusController {
     public ServiceStatusResponse applyServiceStatus(@RequestBody ServiceStatusCommandRequest request) {
         // A body without a command is malformed (400); a command that fails a check is 401.
         if (request.command() == null || request.command().isBlank()) {
-            throw new BadRequestException("command is required");
+            throw new BadRequestException(ErrorCode.SERVICE_STATUS_COMMAND_REQUIRED, "command is required");
         }
         VerifiedServiceStatusCommand command = commandVerifier.verify(request.command());
         return new ServiceStatusResponse(serviceStatusService.apply(command));

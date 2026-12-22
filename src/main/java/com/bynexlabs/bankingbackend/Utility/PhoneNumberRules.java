@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 
 import java.util.regex.Pattern;
@@ -18,7 +19,7 @@ public final class PhoneNumberRules {
 
     public static void requireLocalFormat(String phoneNumber) {
         if (phoneNumber == null || !LOCAL_FORMAT.matcher(phoneNumber).matches()) {
-            throw new BadRequestException("Invalid phone number");
+            throw new BadRequestException(ErrorCode.INVALID_PHONE_NUMBER, "Invalid phone number");
         }
     }
 }

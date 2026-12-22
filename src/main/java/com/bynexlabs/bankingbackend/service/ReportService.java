@@ -10,6 +10,7 @@ import com.bynexlabs.bankingbackend.DTO.report.TransactionReportRow;
 import com.bynexlabs.bankingbackend.DTO.report.TransactionTypeTotal;
 import com.bynexlabs.bankingbackend.Repository.BranchRepo;
 import com.bynexlabs.bankingbackend.constant.CollectorSubmissionStatus;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
@@ -59,15 +60,16 @@ public class ReportService {
                 return new ReportScope(null, "All branches");
             }
             Branch branch = branchRepo.findById(requestedBranchId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.BRANCH_NOT_FOUND, "Branch not found"));
             return new ReportScope(branch.getId(), branch.getName());
         }
         Branch own = viewer.getBranch();
         if (own == null) {
-            throw new ForbiddenException("Your account has no branch");
+            throw new ForbiddenException(ErrorCode.NO_BRANCH_ASSIGNED, "Your account has no branch");
         }
         if (requestedBranchId != null && !requestedBranchId.equals(own.getId())) {
-            throw new ForbiddenException("Agents can only see their own branch's reports");
+            throw new ForbiddenException(ErrorCode.OTHER_BRANCH_NOT_ALLOWED,
+                    "Agents can only see their own branch's reports");
         }
         return new ReportScope(own.getId(), own.getName());
     }
@@ -242,10 +244,10 @@ public class ReportService {
 
     private static void requireRange(LocalDate from, LocalDate to) {
         if (from == null || to == null) {
-            throw new BadRequestException("from and to dates are required");
+            throw new BadRequestException(ErrorCode.DATE_RANGE_REQUIRED, "from and to dates are required");
         }
         if (from.isAfter(to)) {
-            throw new BadRequestException("from can't be after to");
+            throw new BadRequestException(ErrorCode.DATE_RANGE_INVALID, "from can't be after to");
         }
     }
 

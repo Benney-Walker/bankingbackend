@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,6 @@ public class CustomAuthEntryPoint implements AuthenticationEntryPoint {
         log.warn("Unauthorized request to {} {}: {}",
                 request.getMethod(), request.getRequestURI(), authException.getMessage());
         jsonErrorResponder.write(request, response, HttpStatus.UNAUTHORIZED, SIGN_IN_REQUIRED_MESSAGE,
-                HttpStatus.UNAUTHORIZED.name());
+                ErrorCode.SIGN_IN_REQUIRED);
     }
 }

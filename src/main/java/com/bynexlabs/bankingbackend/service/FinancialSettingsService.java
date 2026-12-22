@@ -5,6 +5,7 @@ import com.bynexlabs.bankingbackend.DTO.settings.FinancialSettingsUpdateRequest;
 import com.bynexlabs.bankingbackend.Repository.FinancialSettingsRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
@@ -63,17 +64,20 @@ public class FinancialSettingsService {
     public FinancialSettingsResponse updateSettings(FinancialSettingsUpdateRequest request, String editorStaffId) {
         // The share purchase comes out of the first deposit, so the minimum has to cover it.
         if (request.getMinFirstDeposit().compareTo(request.getInitialShareAmount()) < 0) {
-            throw new BadRequestException("The minimum first deposit can't be less than the initial share amount");
+            throw new BadRequestException(ErrorCode.MIN_FIRST_DEPOSIT_BELOW_SHARE_AMOUNT,
+                    "The minimum first deposit can't be less than the initial share amount");
         }
         if (request.getWithdrawalFeeType() == WithdrawalFeeType.PERCENTAGE
                 && request.getWithdrawalFeeValue().compareTo(MAX_PERCENTAGE) > 0) {
-            throw new BadRequestException("A percentage withdrawal fee can't be more than 100");
+            throw new BadRequestException(ErrorCode.WITHDRAWAL_FEE_PERCENT_TOO_HIGH,
+                    "A percentage withdrawal fee can't be more than 100");
         }
 
         FinancialSettings settings = settingsRepo.lockById(FinancialSettings.SINGLETON_ID)
                 .orElseThrow(FinancialSettingsService::missingRow);
         if (!Objects.equals(settings.getVersion(), request.getVersion())) {
-            throw new ConflictException("The settings were changed by someone else. Reload them and try again.");
+            throw new ConflictException(ErrorCode.SETTINGS_CHANGED,
+                    "The settings were changed by someone else. Reload them and try again.");
         }
 
         List<String> changes = new ArrayList<>();
@@ -125,6 +129,6 @@ public class FinancialSettingsService {
 
     private static InternalServerError missingRow() {
         // V31 seeds the row, so this only happens if it was deleted by hand.
-        return new InternalServerError("Financial settings are missing");
+        return new InternalServerError(ErrorCode.SETTINGS_MISSING, "Financial settings are missing");
     }
 }

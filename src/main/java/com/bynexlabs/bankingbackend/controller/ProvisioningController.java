@@ -3,7 +3,7 @@ package com.bynexlabs.bankingbackend.controller;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
-import com.bynexlabs.bankingbackend.exception.BadRequestException;
+import com.bynexlabs.bankingbackend.exception.ValidationFailedException;
 import com.bynexlabs.bankingbackend.service.ProvisioningService;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -59,7 +59,7 @@ public class ProvisioningController {
                     .map(ConstraintViolation::getMessage)
                     .sorted()
                     .collect(Collectors.joining("; "));
-            throw new BadRequestException(messages);
+            throw new ValidationFailedException(messages);
         }
     }
 }

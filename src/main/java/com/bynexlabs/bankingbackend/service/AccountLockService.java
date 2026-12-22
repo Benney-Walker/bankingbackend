@@ -6,6 +6,7 @@ import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
 import com.bynexlabs.bankingbackend.constant.AccountType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +37,7 @@ public class AccountLockService {
     @Transactional(propagation = Propagation.MANDATORY)
     public MemberAccount lockForTransaction(String accountNumber) {
         MemberAccount account = memberAccountRepo.lockById(resolveId(accountNumber))
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found"));
         requireCanTransact(account);
         return account;
     }
@@ -53,7 +54,7 @@ public class AccountLockService {
         UUID fromId = resolveId(fromAccountNumber);
         UUID toId = resolveId(toAccountNumber);
         if (fromId.equals(toId)) {
-            throw new BadRequestException("Cannot transfer to the same account");
+            throw new BadRequestException(ErrorCode.SAME_ACCOUNT_TRANSFER, "Cannot transfer to the same account");
         }
 
         boolean fromFirst = fromId.compareTo(toId) < 0;
@@ -77,12 +78,15 @@ public class AccountLockService {
     public AccountWithShares lockWithSharesAccount(String accountNumber) {
         UUID accountId = resolveId(accountNumber);
         UUID memberId = memberAccountRepo.findMemberIdById(accountId)
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found"));
         List<UUID> sharesIds = memberAccountRepo.findIdsByMemberIdAndType(memberId, AccountType.SHARES);
-        if (sharesIds.size() != 1) {
-            throw new ConflictException(sharesIds.isEmpty()
-                    ? "This member's shares account hasn't been created yet"
-                    : "This member has more than one shares account; it needs fixing before money can move");
+        if (sharesIds.isEmpty()) {
+            throw new ConflictException(ErrorCode.SHARES_ACCOUNT_MISSING,
+                    "This member's shares account hasn't been created yet");
+        }
+        if (sharesIds.size() > 1) {
+            throw new ConflictException(ErrorCode.SHARES_ACCOUNT_DUPLICATED,
+                    "This member has more than one shares account; it needs fixing before money can move");
         }
         UUID sharesId = sharesIds.get(0);
 
@@ -103,25 +107,27 @@ public class AccountLockService {
 
     private MemberAccount lock(UUID accountId) {
         return memberAccountRepo.lockById(accountId)
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found"));
     }
 
     private UUID resolveId(String accountNumber) {
         if (accountNumber == null || accountNumber.isBlank()) {
-            throw new BadRequestException("Account number is required");
+            throw new BadRequestException(ErrorCode.ACCOUNT_NUMBER_REQUIRED, "Account number is required");
         }
         return memberAccountRepo.findIdByAccountNumber(accountNumber.trim())
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found"));
     }
 
     // Accounts and members only become ACTIVE after KYC verification (confirmed rule), so money
     // can't move on an account before then.
     private static void requireCanTransact(MemberAccount account) {
         if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new ConflictException("Account " + account.getAccountNumber() + " is " + account.getStatus());
+            throw new ConflictException(ErrorCode.ACCOUNT_NOT_ACTIVE,
+                    "Account " + account.getAccountNumber() + " is " + account.getStatus());
         }
         if (account.getMember().getMembershipStatus() != MembershipStatus.ACTIVE) {
-            throw new ConflictException("The member who owns account " + account.getAccountNumber() + " is not active");
+            throw new ConflictException(ErrorCode.ACCOUNT_OWNER_NOT_ACTIVE,
+                    "The member who owns account " + account.getAccountNumber() + " is not active");
         }
     }
 }

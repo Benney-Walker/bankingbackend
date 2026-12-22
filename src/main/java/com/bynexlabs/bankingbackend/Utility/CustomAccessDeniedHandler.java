@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.service.PermissionDeniedRecorder;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,6 +37,6 @@ public class CustomAccessDeniedHandler implements AccessDeniedHandler {
                 principal, request.getMethod(), request.getRequestURI(), accessDeniedException.getMessage());
         permissionDeniedRecorder.record(request, AUDIT_REASON);
         jsonErrorResponder.write(request, response, HttpStatus.FORBIDDEN, ACCESS_DENIED_MESSAGE,
-                HttpStatus.FORBIDDEN.name());
+                ErrorCode.ACCESS_DENIED);
     }
 }

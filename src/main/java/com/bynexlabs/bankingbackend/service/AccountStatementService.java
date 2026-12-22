@@ -6,6 +6,7 @@ import com.bynexlabs.bankingbackend.Repository.MemberAccountRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
@@ -77,21 +78,21 @@ public class AccountStatementService {
     @Transactional(readOnly = true)
     public AccountStatement build(String accountNumber, LocalDate from, LocalDate to, Staff viewer, boolean viewerIsAdmin) {
         if (from == null || to == null) {
-            throw new BadRequestException("from and to dates are required");
+            throw new BadRequestException(ErrorCode.DATE_RANGE_REQUIRED, "from and to dates are required");
         }
         if (from.isAfter(to)) {
-            throw new BadRequestException("from can't be after to");
+            throw new BadRequestException(ErrorCode.DATE_RANGE_INVALID, "from can't be after to");
         }
         if (accountNumber == null || accountNumber.isBlank()) {
-            throw new BadRequestException("Account number is required");
+            throw new BadRequestException(ErrorCode.ACCOUNT_NUMBER_REQUIRED, "Account number is required");
         }
         MemberAccount account = memberAccountRepo.findWithMemberByAccountNumber(accountNumber.trim())
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found"));
         Member member = account.getMember();
         Branch branch = member.getBranch();
         if (!viewerIsAdmin && (viewer.getBranch() == null || branch == null
                 || !viewer.getBranch().getId().equals(branch.getId()))) {
-            throw new ForbiddenException("This member is from another branch");
+            throw new ForbiddenException(ErrorCode.MEMBER_NOT_IN_YOUR_BRANCH, "This member is from another branch");
         }
 
         LocalDateTime start = from.atStartOfDay();

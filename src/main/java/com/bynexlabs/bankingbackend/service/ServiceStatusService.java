@@ -6,6 +6,7 @@ import com.bynexlabs.bankingbackend.Repository.UsedServiceStatusCommandRepo;
 import com.bynexlabs.bankingbackend.Utility.AfterCommitAction;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.ServiceStatus;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
 import com.bynexlabs.bankingbackend.models.ServiceStatusRecord;
@@ -108,7 +109,7 @@ public class ServiceStatusService {
     private void rememberCommandOnce(VerifiedServiceStatusCommand command) {
         if (usedCommandRepo.existsById(command.commandId())) {
             log.warn("Service status command {} refused: already used", command.commandId());
-            throw new UnauthorizedException("Invalid service status command");
+            throw new UnauthorizedException(ErrorCode.INVALID_SERVICE_STATUS_COMMAND, "Invalid service status command");
         }
         usedCommandRepo.deleteExpiredBefore(OffsetDateTime.now(clock));
         usedCommandRepo.save(UsedServiceStatusCommand.builder()

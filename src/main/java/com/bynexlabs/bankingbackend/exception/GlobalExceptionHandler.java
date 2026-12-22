@@ -2,6 +2,7 @@ package com.bynexlabs.bankingbackend.exception;
 
 import com.bynexlabs.bankingbackend.Utility.ErrorBodyFactory;
 import com.bynexlabs.bankingbackend.Utility.KycUploadRules;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.service.PermissionDeniedRecorder;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -33,9 +34,10 @@ import java.util.Map;
 /**
  * Every error the API returns uses one body shape, built by ErrorBodyFactory (owner decisions
  * 2026-12-22, as the company backend): {@code {timestamp, status, error, message, path, code}}.
- * Validation failures have the field-to-message map as {@code message} and no code. 401 and 403
- * carry a code. CustomAuthEntryPoint and CustomAccessDeniedHandler write the same shape for
- * 401/403 responses raised by the security filters, which never reach this class.
+ * Every error carries a code from ErrorCode, except validation failures, which have the
+ * field-to-message map as {@code message} and no code. CustomAuthEntryPoint and
+ * CustomAccessDeniedHandler write the same shape for 401/403 responses raised by the security
+ * filters, which never reach this class.
  */
 @Slf4j
 @RestControllerAdvice
@@ -69,22 +71,25 @@ public class GlobalExceptionHandler {
         if (ex.getStatus() == HttpStatus.FORBIDDEN) {
             recordRefusal(request, ex.getMessage());
         }
-        return errorFor(ex.getStatus(), ex.getMessage(), request);
+        if (ex.getCode() == null) {
+            return error(ex.getStatus(), ex.getMessage(), request);
+        }
+        return error(ex.getStatus(), ex.getMessage(), request, ex.getCode());
     }
 
     // An inactive account gets the same answer as a wrong password, so the login endpoint
     // doesn't reveal which staff IDs exist or have been deactivated.
     @ExceptionHandler({BadCredentialsException.class, DisabledException.class})
     public ResponseEntity<Map<String, Object>> handleBadCredentials(HttpServletRequest request) {
-        return errorWithStatusCode(HttpStatus.UNAUTHORIZED, "Invalid ID or password", request);
+        return error(HttpStatus.UNAUTHORIZED, "Invalid ID or password", request, ErrorCode.INVALID_CREDENTIALS);
     }
 
     // Owner decisions 2026-11-24: 5 wrong passwords in a row lock the account until an
     // administrator unlocks it. Already audited as a failed sign-in, so not as a refusal too.
     @ExceptionHandler(LockedException.class)
     public ResponseEntity<Map<String, Object>> handleLocked(HttpServletRequest request) {
-        return errorWithStatusCode(HttpStatus.FORBIDDEN, "This account is locked after " + LOCK_AFTER
-                + " wrong passwords. Ask an administrator to unlock it", request);
+        return error(HttpStatus.FORBIDDEN, "This account is locked after " + LOCK_AFTER
+                + " wrong passwords. Ask an administrator to unlock it", request, ErrorCode.ACCOUNT_LOCKED);
     }
 
     // @PreAuthorize denials are thrown inside the controller call, so they arrive here rather than
@@ -94,14 +99,16 @@ public class GlobalExceptionHandler {
         String principal = request.getUserPrincipal() != null ? request.getUserPrincipal().getName() : "anonymous";
         log.warn("Access denied for '{}' on {} {}", principal, request.getMethod(), request.getRequestURI());
         recordRefusal(request, "Not allowed for this role");
-        return errorWithStatusCode(HttpStatus.FORBIDDEN, "You do not have permission to perform this action", request);
+        return error(HttpStatus.FORBIDDEN, "You do not have permission to perform this action", request,
+                ErrorCode.ACCESS_DENIED);
     }
 
     // Since Spring Framework 6.1, unknown paths raise NoResourceFoundException rather than
     // NoHandlerFoundException; without handling it they fell through to the 500 handler.
     @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
     public ResponseEntity<Map<String, Object>> handleNotFound(HttpServletRequest request) {
-        return error(HttpStatus.NOT_FOUND, "The requested resource was not found", request);
+        return error(HttpStatus.NOT_FOUND, "The requested resource was not found", request,
+                ErrorCode.RESOURCE_NOT_FOUND);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -120,13 +127,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleUnreadableBody(HttpServletRequest request) {
-        return error(HttpStatus.BAD_REQUEST, "Request body is missing or malformed", request);
+        return error(HttpStatus.BAD_REQUEST, "Request body is missing or malformed", request, ErrorCode.MALFORMED_BODY);
     }
 
     // A body that isn't JSON (owner decision 2026-12-22); without this it fell through to a 500.
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Map<String, Object>> handleMediaTypeNotSupported(HttpServletRequest request) {
-        return error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_MEDIA_TYPE_MESSAGE, request);
+        return error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_MEDIA_TYPE_MESSAGE, request,
+                ErrorCode.UNSUPPORTED_MEDIA_TYPE);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -134,7 +142,8 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException ex,
             HttpServletRequest request
     ) {
-        return error(HttpStatus.BAD_REQUEST, "Invalid value for '" + ex.getName() + "'", request);
+        return error(HttpStatus.BAD_REQUEST, "Invalid value for '" + ex.getName() + "'", request,
+                ErrorCode.INVALID_PARAMETER);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
@@ -142,7 +151,8 @@ public class GlobalExceptionHandler {
             MissingServletRequestParameterException ex,
             HttpServletRequest request
     ) {
-        return error(HttpStatus.BAD_REQUEST, "Missing required parameter '" + ex.getParameterName() + "'", request);
+        return error(HttpStatus.BAD_REQUEST, "Missing required parameter '" + ex.getParameterName() + "'", request,
+                ErrorCode.MISSING_PARAMETER);
     }
 
     @ExceptionHandler(MissingServletRequestPartException.class)
@@ -150,14 +160,16 @@ public class GlobalExceptionHandler {
             MissingServletRequestPartException ex,
             HttpServletRequest request
     ) {
-        return error(HttpStatus.BAD_REQUEST, "Missing required part '" + ex.getRequestPartName() + "'", request);
+        return error(HttpStatus.BAD_REQUEST, "Missing required part '" + ex.getRequestPartName() + "'", request,
+                ErrorCode.MISSING_PART);
     }
 
     // The servlet multipart limit (spring.servlet.multipart.max-file-size) is hit before the
     // controller runs; without this it fell through to a 500.
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleUploadTooLarge(HttpServletRequest request) {
-        return error(PayloadTooLargeException.STATUS, KycUploadRules.TOO_LARGE_MESSAGE, request);
+        return error(PayloadTooLargeException.STATUS, KycUploadRules.TOO_LARGE_MESSAGE, request,
+                ErrorCode.KYC_DOCUMENT_TOO_LARGE);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
@@ -165,7 +177,8 @@ public class GlobalExceptionHandler {
             HttpRequestMethodNotSupportedException ex,
             HttpServletRequest request
     ) {
-        return error(HttpStatus.METHOD_NOT_ALLOWED, "Method " + ex.getMethod() + " is not supported for this endpoint", request);
+        return error(HttpStatus.METHOD_NOT_ALLOWED, "Method " + ex.getMethod() + " is not supported for this endpoint",
+                request, ErrorCode.METHOD_NOT_ALLOWED);
     }
 
     @ExceptionHandler(Exception.class)
@@ -173,23 +186,18 @@ public class GlobalExceptionHandler {
         // Full detail goes to the log only; the client gets a generic message so internals
         // (SQL, stack traces, provider errors) are never exposed.
         log.error("Unhandled exception on {} {}", request.getMethod(), request.getRequestURI(), ex);
-        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error! Contact developer", request);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error! Contact developer", request,
+                ErrorCode.INTERNAL_ERROR);
     }
 
+    // Validation failures only: they carry no code.
     private ResponseEntity<Map<String, Object>> error(HttpStatus status, Object message, HttpServletRequest request) {
         return ResponseEntity.status(status).body(errorBodyFactory.create(status, message, request.getRequestURI()));
     }
 
-    // Owner decision 2026-12-22: 401 and 403 always carry a code. Until the approved code table
-    // is built, the code is the status name, as in the company backend.
-    private ResponseEntity<Map<String, Object>> errorWithStatusCode(HttpStatus status, String message,
-                                                                  HttpServletRequest request) {
+    private ResponseEntity<Map<String, Object>> error(HttpStatus status, String message, HttpServletRequest request,
+                                                      ErrorCode code) {
         return ResponseEntity.status(status).body(
-                errorBodyFactory.createWithCode(status, message, request.getRequestURI(), status.name()));
-    }
-
-    private ResponseEntity<Map<String, Object>> errorFor(HttpStatus status, String message, HttpServletRequest request) {
-        boolean authenticationOrPermission = status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN;
-        return authenticationOrPermission ? errorWithStatusCode(status, message, request) : error(status, message, request);
+                errorBodyFactory.createWithCode(status, message, request.getRequestURI(), code));
     }
 }

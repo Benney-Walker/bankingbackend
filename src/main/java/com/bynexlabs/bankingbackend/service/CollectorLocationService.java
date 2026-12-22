@@ -9,6 +9,7 @@ import com.bynexlabs.bankingbackend.Repository.CollectorLocationRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.Utility.CollectorRules;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.LocationTrigger;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
@@ -91,7 +92,8 @@ public class CollectorLocationService {
     public void requireRecentLocation(Staff collector, LocalDateTime paymentCreatedAt) {
         if (!locationRepo.existsByCollectorIdAndRecordedAtBetween(collector.getId(),
                 paymentCreatedAt.minus(RECENT), paymentCreatedAt.plus(RECENT))) {
-            throw new ConflictException("No location was recorded within 15 minutes of this payment. "
+            throw new ConflictException(ErrorCode.LOCATION_MISSING,
+                    "No location was recorded within 15 minutes of this payment. "
                     + "Turn on location and send the phone's location points first");
         }
     }
@@ -105,10 +107,11 @@ public class CollectorLocationService {
         Staff collector = staffRepo.findByStaffId(collectorStaffId)
                 .filter(staff -> staff.getRoles() != null
                         && staff.getRoles().stream().anyMatch(role -> role.getRole() == Roles.COLLECTOR))
-                .orElseThrow(() -> new ResourceNotFoundException("Collector not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.COLLECTOR_NOT_FOUND, "Collector not found"));
         if (!viewerIsAdmin && (viewer.getBranch() == null || collector.getBranch() == null
                 || !viewer.getBranch().getId().equals(collector.getBranch().getId()))) {
-            throw new ForbiddenException("This collector is from another branch");
+            throw new ForbiddenException(ErrorCode.COLLECTOR_NOT_IN_YOUR_BRANCH,
+                    "This collector is from another branch");
         }
         LocalDate day = date == null ? LocalDate.now(clock) : date;
         List<CollectorLocation> points = locationRepo
@@ -145,10 +148,12 @@ public class CollectorLocationService {
         CollectorRules.requireValidRecordedAt(point.getRecordedAt(), now);
         boolean hasKey = point.getPaymentIdempotencyKey() != null && !point.getPaymentIdempotencyKey().isBlank();
         if (point.getTrigger() == LocationTrigger.PAYMENT && !hasKey) {
-            throw new BadRequestException("A PAYMENT point needs the payment's paymentIdempotencyKey");
+            throw new BadRequestException(ErrorCode.PAYMENT_KEY_REQUIRED,
+                    "A PAYMENT point needs the payment's paymentIdempotencyKey");
         }
         if (point.getTrigger() == LocationTrigger.EVERY_5_MIN && hasKey) {
-            throw new BadRequestException("Only a PAYMENT point carries a paymentIdempotencyKey");
+            throw new BadRequestException(ErrorCode.PAYMENT_KEY_NOT_ALLOWED,
+                    "Only a PAYMENT point carries a paymentIdempotencyKey");
         }
     }
 

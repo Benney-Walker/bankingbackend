@@ -5,6 +5,7 @@ import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
@@ -99,7 +100,23 @@ class AccountLockServiceTest {
 
         assertThatThrownBy(() -> accountLockService.lockWithSharesAccount("1000000002"))
                 .isInstanceOf(ConflictException.class)
-                .hasMessage("This member's shares account hasn't been created yet");
+                .hasMessage("This member's shares account hasn't been created yet")
+                .extracting("code").isEqualTo(ErrorCode.SHARES_ACCOUNT_MISSING);
+        verify(memberAccountRepo, never()).lockById(any());
+    }
+
+    @Test
+    void twoSharesAccountsAreAConflictWithTheirOwnCode() {
+        UUID memberId = UUID.randomUUID();
+        when(memberAccountRepo.findIdByAccountNumber("1000000002")).thenReturn(Optional.of(HIGH));
+        when(memberAccountRepo.findMemberIdById(HIGH)).thenReturn(Optional.of(memberId));
+        when(memberAccountRepo.findIdsByMemberIdAndType(memberId, AccountType.SHARES))
+                .thenReturn(List.of(UUID.randomUUID(), UUID.randomUUID()));
+
+        assertThatThrownBy(() -> accountLockService.lockWithSharesAccount("1000000002"))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("This member has more than one shares account; it needs fixing before money can move")
+                .extracting("code").isEqualTo(ErrorCode.SHARES_ACCOUNT_DUPLICATED);
         verify(memberAccountRepo, never()).lockById(any());
     }
 

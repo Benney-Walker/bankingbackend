@@ -63,7 +63,7 @@ class SecurityErrorResponsesTest {
         assertThat(body.get("error").asString()).isEqualTo("Unauthorized");
         assertThat(body.get("message").asString()).isEqualTo(CustomAuthEntryPoint.SIGN_IN_REQUIRED_MESSAGE);
         assertThat(body.get("path").asString()).isEqualTo("/api/staff/v1/me");
-        assertThat(body.get("code").asString()).isEqualTo("UNAUTHORIZED");
+        assertThat(body.get("code").asString()).isEqualTo("SIGN_IN_REQUIRED");
     }
 
     @Test
@@ -77,7 +77,7 @@ class SecurityErrorResponsesTest {
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("error").asString()).isEqualTo("Forbidden");
         assertThat(body.get("message").asString()).isEqualTo(CustomAccessDeniedHandler.ACCESS_DENIED_MESSAGE);
-        assertThat(body.get("code").asString()).isEqualTo("FORBIDDEN");
+        assertThat(body.get("code").asString()).isEqualTo("ACCESS_DENIED");
         verify(permissionDeniedRecorder).record(request, "Not allowed for this role");
     }
 }

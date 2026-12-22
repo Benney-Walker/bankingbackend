@@ -5,6 +5,7 @@ import com.bynexlabs.bankingbackend.DTO.loan.LoanProductResponse;
 import com.bynexlabs.bankingbackend.Repository.LoanProductRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.InterestType;
 import com.bynexlabs.bankingbackend.constant.LoanFeeType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
@@ -53,7 +54,8 @@ public class LoanProductService {
         validate(request);
         String name = request.getName().trim();
         if (productRepo.existsByNameIgnoreCase(name)) {
-            throw new ConflictException("A loan product called " + name + " already exists");
+            throw new ConflictException(ErrorCode.LOAN_PRODUCT_NAME_TAKEN,
+                    "A loan product called " + name + " already exists");
         }
         LocalDateTime now = LocalDateTime.now(clock);
         LoanProduct product = LoanProduct.builder()
@@ -82,10 +84,12 @@ public class LoanProductService {
     public LoanProductResponse update(Integer productId, LoanProductRequest request, String adminStaffId) {
         validate(request);
         LoanProduct product = productRepo.findById(productId)
-                .orElseThrow(() -> new ResourceNotFoundException("Loan product not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.LOAN_PRODUCT_NOT_FOUND,
+                        "Loan product not found"));
         String name = request.getName().trim();
         if (productRepo.existsByNameIgnoreCaseAndIdNot(name, productId)) {
-            throw new ConflictException("A loan product called " + name + " already exists");
+            throw new ConflictException(ErrorCode.LOAN_PRODUCT_NAME_TAKEN,
+                    "A loan product called " + name + " already exists");
         }
 
         BigDecimal rate = fraction(request.getInterestRatePercent());
@@ -122,16 +126,19 @@ public class LoanProductService {
 
     private static void validate(LoanProductRequest request) {
         if (request.getName() == null || request.getName().isBlank()) {
-            throw new BadRequestException("Name is required");
+            throw new BadRequestException(ErrorCode.LOAN_PRODUCT_NAME_REQUIRED, "Name is required");
         }
         if (request.getMaxAmount().compareTo(request.getMinAmount()) < 0) {
-            throw new BadRequestException("The maximum amount can't be less than the minimum amount");
+            throw new BadRequestException(ErrorCode.MAX_AMOUNT_BELOW_MIN,
+                    "The maximum amount can't be less than the minimum amount");
         }
         if (request.getProcessingFeeType() == LoanFeeType.PERCENTAGE && request.getProcessingFeeValue().compareTo(HUNDRED) >= 0) {
-            throw new BadRequestException("A percentage processing fee must be below 100");
+            throw new BadRequestException(ErrorCode.PROCESSING_FEE_PERCENT_TOO_HIGH,
+                    "A percentage processing fee must be below 100");
         }
         if (request.getProcessingFeeType() == LoanFeeType.FLAT && request.getProcessingFeeValue().compareTo(request.getMinAmount()) >= 0) {
-            throw new BadRequestException("A flat processing fee must be less than the minimum amount, or nothing would be paid out");
+            throw new BadRequestException(ErrorCode.FLAT_FEE_TOO_HIGH,
+                    "A flat processing fee must be less than the minimum amount, or nothing would be paid out");
         }
     }
 

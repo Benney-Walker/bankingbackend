@@ -4,6 +4,7 @@ import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
@@ -110,7 +111,7 @@ class CollectorPaymentApplierTest {
         MemberAccount savings = account(AccountType.SAVINGS, "100");
         Transaction transaction = pending(savings, TransactionType.DEPOSIT, "20");
         when(accountLockService.lockForTransaction("1000000002"))
-                .thenThrow(new ConflictException("Account 1000000002 is FROZEN"));
+                .thenThrow(new ConflictException(ErrorCode.ACCOUNT_NOT_ACTIVE, "Account 1000000002 is FROZEN"));
 
         applier.apply(transaction);
 

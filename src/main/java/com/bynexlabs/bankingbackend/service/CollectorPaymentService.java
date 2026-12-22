@@ -12,6 +12,7 @@ import com.bynexlabs.bankingbackend.Utility.MoneyRules;
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.CollectorPaymentType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
@@ -168,16 +169,16 @@ public class CollectorPaymentService {
 
     private MemberAccount findAccount(String accountNumber) {
         if (accountNumber == null || accountNumber.isBlank()) {
-            throw new BadRequestException("Account number is required");
+            throw new BadRequestException(ErrorCode.ACCOUNT_NUMBER_REQUIRED, "Account number is required");
         }
         return memberAccountRepo.findWithMemberByAccountNumber(accountNumber.trim())
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found"));
     }
 
     private static void requireAccountForType(MemberAccount account, CollectorPaymentType type) {
         AccountType expected = type == CollectorPaymentType.SHARES ? AccountType.SHARES : AccountType.SAVINGS;
         if (account.getAccountType() != expected) {
-            throw new BadRequestException(type == CollectorPaymentType.SHARES
+            throw new BadRequestException(ErrorCode.WRONG_ACCOUNT_FOR_PAYMENT_TYPE, type == CollectorPaymentType.SHARES
                     ? "Share purchases go to the member's shares account"
                     : "Savings deposits go to the member's savings account");
         }
@@ -187,7 +188,8 @@ public class CollectorPaymentService {
     private void requireFirstDepositMade(MemberAccount account) {
         if (!transactionRepo.existsByMemberAccount_Member_IdAndTransactionTypeAndStatus(
                 account.getMember().getId(), TransactionType.DEPOSIT, TransactionStatus.COMPLETED)) {
-            throw new ConflictException("This member's first deposit must be made at the office");
+            throw new ConflictException(ErrorCode.FIRST_DEPOSIT_AT_OFFICE,
+                    "This member's first deposit must be made at the office");
         }
     }
 
@@ -201,7 +203,8 @@ public class CollectorPaymentService {
                 && payment.getAmount().compareTo(amount) == 0
                 && payment.getMemberAccount().getAccountNumber().equals(accountNumber);
         if (!same) {
-            throw new ConflictException("This idempotency key was already used for a different transaction");
+            throw new ConflictException(ErrorCode.IDEMPOTENCY_KEY_REUSED,
+                    "This idempotency key was already used for a different transaction");
         }
     }
 
@@ -210,7 +213,8 @@ public class CollectorPaymentService {
                 && transaction.getInitiatedBy() != null
                 && transaction.getInitiatedBy().getId().equals(collector.getId());
         if (!own) {
-            throw new ConflictException("This idempotency key was already used for a different transaction");
+            throw new ConflictException(ErrorCode.IDEMPOTENCY_KEY_REUSED,
+                    "This idempotency key was already used for a different transaction");
         }
         return transaction;
     }

@@ -5,6 +5,7 @@ import com.bynexlabs.bankingbackend.DTO.loan.LoanProductResponse;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanResponse;
 import com.bynexlabs.bankingbackend.Repository.AmortizationScheduleRepo;
 import com.bynexlabs.bankingbackend.Repository.LoanAccountRepo;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.ScheduleStatus;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.AmortizationSchedule;
@@ -36,7 +37,7 @@ public class LoanService {
     @Transactional(readOnly = true)
     public LoanResponse get(UUID loanId) {
         LoanAccount loan = loanAccountRepo.findWithDetailsById(loanId)
-                .orElseThrow(() -> new ResourceNotFoundException("Loan not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.LOAN_NOT_FOUND, "Loan not found"));
         return response(loan, scheduleRepo.findByLoanAccount_IdOrderByInstallmentNumberAsc(loanId), true);
     }
 

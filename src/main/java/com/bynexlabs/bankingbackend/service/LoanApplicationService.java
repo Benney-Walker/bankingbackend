@@ -18,6 +18,7 @@ import com.bynexlabs.bankingbackend.constant.AmountPart;
 import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.LoanAccountStatus;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
@@ -110,19 +111,22 @@ public class LoanApplicationService {
     public LoanApplicationResponse apply(LoanApplicationRequest request, Staff staff) {
         BigDecimal amount = MoneyRules.requireValidAmount(request.getAmount());
         LoanProduct product = productRepo.findById(request.getProductId())
-                .orElseThrow(() -> new ResourceNotFoundException("Loan product not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.LOAN_PRODUCT_NOT_FOUND,
+                        "Loan product not found"));
         if (!Boolean.TRUE.equals(product.getIsActive())) {
-            throw new ConflictException("The loan product " + product.getName() + " is not offered at the moment");
+            throw new ConflictException(ErrorCode.LOAN_PRODUCT_NOT_OFFERED,
+                    "The loan product " + product.getName() + " is not offered at the moment");
         }
         requireWithinProduct(product, amount, request.getTermMonths());
 
         Member member = memberRepository.findById(request.getMemberId())
-                .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.MEMBER_NOT_FOUND, "Member not found"));
         LocalDate today = LocalDate.now(clock);
         requireEligible(member, today);
         repaymentAccount(member);
         if (applicationRepo.existsByMember_IdAndStatus(member.getId(), ApplicationStatus.PENDING)) {
-            throw new ConflictException("This member already has a loan application waiting for review");
+            throw new ConflictException(ErrorCode.LOAN_APPLICATION_PENDING,
+                    "This member already has a loan application waiting for review");
         }
         List<Member> guarantors = guarantors(request.getGuarantorMemberIds(), member, product);
 
@@ -142,7 +146,8 @@ public class LoanApplicationService {
                     .build());
         } catch (DataIntegrityViolationException e) {
             // Two applications for the same member at once: the unique index lets only one in.
-            throw new ConflictException("This member already has a loan application waiting for review");
+            throw new ConflictException(ErrorCode.LOAN_APPLICATION_PENDING,
+                    "This member already has a loan application waiting for review");
         }
         List<LoanGuarantor> saved = guarantorRepo.saveAll(guarantors.stream()
                 .map(g -> LoanGuarantor.builder().loanApplication(application).member(g).build())
@@ -163,15 +168,18 @@ public class LoanApplicationService {
         LoanApplication application = lockPending(applicationId);
         LoanProduct product = application.getLoanProduct();
         if (!Boolean.TRUE.equals(product.getIsActive())) {
-            throw new ConflictException("The loan product " + product.getName() + " is not offered at the moment");
+            throw new ConflictException(ErrorCode.LOAN_PRODUCT_NOT_OFFERED,
+                    "The loan product " + product.getName() + " is not offered at the moment");
         }
         BigDecimal amount = approvedAmount == null ? application.getRequestedAmount() : MoneyRules.requireValidAmount(approvedAmount);
         if (amount.compareTo(application.getRequestedAmount()) > 0) {
-            throw new BadRequestException("The approved amount can't be more than the GHS "
+            throw new BadRequestException(ErrorCode.APPROVED_AMOUNT_ABOVE_REQUESTED,
+                    "The approved amount can't be more than the GHS "
                     + MoneyMovementService.ghs(application.getRequestedAmount()) + " asked for");
         }
         if (amount.compareTo(product.getMinAmount()) < 0) {
-            throw new BadRequestException("The approved amount can't be less than the product's minimum of GHS "
+            throw new BadRequestException(ErrorCode.APPROVED_AMOUNT_BELOW_MINIMUM,
+                    "The approved amount can't be less than the product's minimum of GHS "
                     + MoneyMovementService.ghs(product.getMinAmount()));
         }
         int months = application.getRequestedTermMonths();
@@ -184,7 +192,8 @@ public class LoanApplicationService {
 
         BigDecimal fee = LoanRules.processingFee(product.getProcessingFeeType(), product.getProcessingFeeValue(), amount);
         if (fee.compareTo(amount) >= 0) {
-            throw new ConflictException("The processing fee of GHS " + MoneyMovementService.ghs(fee)
+            throw new ConflictException(ErrorCode.PROCESSING_FEE_TAKES_WHOLE_LOAN,
+                    "The processing fee of GHS " + MoneyMovementService.ghs(fee)
                     + " would take the whole loan; approve a larger amount or change the product's fee");
         }
         BigDecimal interest = LoanRules.totalInterest(amount, product.getBaseInterestRate(), months);
@@ -230,7 +239,7 @@ public class LoanApplicationService {
                     .createdAt(now)
                     .build());
         } catch (DataIntegrityViolationException e) {
-            throw new ConflictException("This member already has a loan being repaid");
+            throw new ConflictException(ErrorCode.LOAN_ALREADY_ACTIVE, "This member already has a loan being repaid");
         }
         List<AmortizationSchedule> installments = scheduleRepo.saveAll(plan.stream()
                 .map(i -> AmortizationSchedule.builder()
@@ -262,7 +271,8 @@ public class LoanApplicationService {
     @Transactional
     public LoanApplicationResponse reject(UUID applicationId, String reason, Staff admin) {
         if (reason == null || reason.isBlank()) {
-            throw new BadRequestException("A reason is required to reject an application");
+            throw new BadRequestException(ErrorCode.REJECTION_REASON_REQUIRED,
+                    "A reason is required to reject an application");
         }
         LoanApplication application = lockPending(applicationId);
         LocalDateTime now = LocalDateTime.now(clock);
@@ -289,7 +299,8 @@ public class LoanApplicationService {
     @Transactional(readOnly = true)
     public LoanApplicationResponse get(UUID applicationId) {
         LoanApplication application = applicationRepo.findById(applicationId)
-                .orElseThrow(() -> new ResourceNotFoundException("Loan application not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.LOAN_APPLICATION_NOT_FOUND,
+                        "Loan application not found"));
         UUID loanId = application.getStatus() == ApplicationStatus.APPROVED
                 ? loanAccountRepo.findByLoanApplication_Id(applicationId).map(LoanAccount::getId).orElse(null)
                 : null;
@@ -300,27 +311,32 @@ public class LoanApplicationService {
 
     private void requireEligible(Member member, LocalDate today) {
         if (member.getMembershipStatus() != MembershipStatus.ACTIVE) {
-            throw new ConflictException("Only active members (KYC done) can get a loan; this member is "
+            throw new ConflictException(ErrorCode.MEMBER_NOT_ACTIVE,
+                    "Only active members (KYC done) can get a loan; this member is "
                     + member.getMembershipStatus());
         }
         int months = settingsService.current().getLoanMinMembershipMonths();
         LocalDate eligibleFrom = member.getCreatedAt().toLocalDate().plusMonths(months);
         if (eligibleFrom.isAfter(today)) {
-            throw new ConflictException("A member needs " + months + " months of membership before a loan. This member joined on "
+            throw new ConflictException(ErrorCode.MEMBERSHIP_TOO_SHORT,
+                    "A member needs " + months + " months of membership before a loan. This member joined on "
                     + member.getCreatedAt().toLocalDate().format(DAY) + " and can apply from " + eligibleFrom.format(DAY));
         }
         if (loanAccountRepo.existsByMember_IdAndStatus(member.getId(), LoanAccountStatus.ACTIVE)) {
-            throw new ConflictException("This member already has a loan being repaid; one loan at a time");
+            throw new ConflictException(ErrorCode.LOAN_ALREADY_ACTIVE,
+                    "This member already has a loan being repaid; one loan at a time");
         }
     }
 
     private static void requireWithinProduct(LoanProduct product, BigDecimal amount, Integer termMonths) {
         if (amount.compareTo(product.getMinAmount()) < 0 || amount.compareTo(product.getMaxAmount()) > 0) {
-            throw new BadRequestException("The amount must be between GHS " + MoneyMovementService.ghs(product.getMinAmount())
+            throw new BadRequestException(ErrorCode.LOAN_AMOUNT_OUT_OF_RANGE,
+                    "The amount must be between GHS " + MoneyMovementService.ghs(product.getMinAmount())
                     + " and GHS " + MoneyMovementService.ghs(product.getMaxAmount()) + " for " + product.getName());
         }
         if (termMonths == null || termMonths < 1 || termMonths > product.getMaxTermMonths()) {
-            throw new BadRequestException("The term must be between 1 and " + product.getMaxTermMonths() + " months for "
+            throw new BadRequestException(ErrorCode.LOAN_TERM_OUT_OF_RANGE,
+                    "The term must be between 1 and " + product.getMaxTermMonths() + " months for "
                     + product.getName());
         }
     }
@@ -330,9 +346,11 @@ public class LoanApplicationService {
         MemberAccount account = memberAccountRepo.findByMember_Id(member.getId()).stream()
                 .filter(a -> a.getAccountType() != AccountType.SHARES)
                 .findFirst()
-                .orElseThrow(() -> new ConflictException("This member has no savings or current account to pay the loan into"));
+                .orElseThrow(() -> new ConflictException(ErrorCode.NO_PAYOUT_ACCOUNT,
+                        "This member has no savings or current account to pay the loan into"));
         if (account.getStatus() != AccountStatus.ACTIVE) {
-            throw new ConflictException("The member's account " + account.getAccountNumber() + " is " + account.getStatus());
+            throw new ConflictException(ErrorCode.ACCOUNT_NOT_ACTIVE,
+                    "The member's account " + account.getAccountNumber() + " is " + account.getStatus());
         }
         return account;
     }
@@ -341,22 +359,24 @@ public class LoanApplicationService {
         List<UUID> requested = ids == null ? List.of() : ids;
         Set<UUID> distinct = new HashSet<>(requested);
         if (distinct.size() != requested.size()) {
-            throw new BadRequestException("The same guarantor is listed twice");
+            throw new BadRequestException(ErrorCode.GUARANTOR_LISTED_TWICE, "The same guarantor is listed twice");
         }
         if (distinct.size() != product.getGuarantorsRequired()) {
-            throw new BadRequestException(product.getName() + " needs " + product.getGuarantorsRequired()
+            throw new BadRequestException(ErrorCode.GUARANTOR_COUNT_WRONG,
+                    product.getName() + " needs " + product.getGuarantorsRequired()
                     + " guarantor(s); " + distinct.size() + " given");
         }
         if (distinct.contains(borrower.getId())) {
-            throw new BadRequestException("A member can't guarantee their own loan");
+            throw new BadRequestException(ErrorCode.SELF_GUARANTEE, "A member can't guarantee their own loan");
         }
         List<Member> members = memberRepository.findAllById(distinct);
         if (members.size() != distinct.size()) {
-            throw new ResourceNotFoundException("Guarantor not found");
+            throw new ResourceNotFoundException(ErrorCode.GUARANTOR_NOT_FOUND, "Guarantor not found");
         }
         for (Member guarantor : members) {
             if (guarantor.getMembershipStatus() != MembershipStatus.ACTIVE) {
-                throw new ConflictException("Guarantor " + guarantor.getFirstName() + " " + guarantor.getLastName()
+                throw new ConflictException(ErrorCode.GUARANTOR_NOT_ACTIVE,
+                        "Guarantor " + guarantor.getFirstName() + " " + guarantor.getLastName()
                         + " is not an active member");
             }
         }
@@ -365,16 +385,19 @@ public class LoanApplicationService {
 
     private LoanApplication lockPending(UUID applicationId) {
         LoanApplication application = applicationRepo.lockById(applicationId)
-                .orElseThrow(() -> new ResourceNotFoundException("Loan application not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.LOAN_APPLICATION_NOT_FOUND,
+                        "Loan application not found"));
         if (application.getStatus() != ApplicationStatus.PENDING) {
-            throw new ConflictException("This application was already " + application.getStatus().name().toLowerCase(Locale.ENGLISH));
+            throw new ConflictException(ErrorCode.APPLICATION_ALREADY_REVIEWED,
+                    "This application was already " + application.getStatus().name().toLowerCase(Locale.ENGLISH));
         }
         return application;
     }
 
     private static PageRequest pageRequest(int page, int size) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BadRequestException("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
+            throw new BadRequestException(ErrorCode.PAGE_OUT_OF_RANGE,
+                    "page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
         }
         return PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
     }

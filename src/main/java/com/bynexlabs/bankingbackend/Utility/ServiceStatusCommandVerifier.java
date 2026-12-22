@@ -3,6 +3,7 @@ package com.bynexlabs.bankingbackend.Utility;
 import com.bynexlabs.bankingbackend.DTO.servicestatus.ServiceStatusCommandClaims;
 import com.bynexlabs.bankingbackend.DTO.servicestatus.ServiceStatusCommandHeader;
 import com.bynexlabs.bankingbackend.DTO.servicestatus.VerifiedServiceStatusCommand;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.ServiceStatus;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
@@ -99,7 +100,7 @@ public class ServiceStatusCommandVerifier {
      */
     public VerifiedServiceStatusCommand verify(String compactCommand) {
         if (!isEnabled()) {
-            throw new ResourceNotFoundException("Not found");
+            throw new ResourceNotFoundException(ErrorCode.SERVICE_STATUS_DISABLED, "Not found");
         }
         String[] parts = splitCompact(compactCommand);
         ServiceStatusCommandHeader header = readPart(parts[0], ServiceStatusCommandHeader.class);
@@ -215,7 +216,7 @@ public class ServiceStatusCommandVerifier {
     // Logs why, never the command itself; the caller only ever sees the same generic 401.
     private static UnauthorizedException reject(String why) {
         log.warn("Service status command refused: {}", why);
-        return new UnauthorizedException(REJECTION_MESSAGE);
+        return new UnauthorizedException(ErrorCode.INVALID_SERVICE_STATUS_COMMAND, REJECTION_MESSAGE);
     }
 
     private static PublicKey readPublicKey(String encodedKey) {

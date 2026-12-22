@@ -2,6 +2,7 @@ package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.Repository.RefreshTokenRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.SessionEndReason;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
@@ -101,7 +102,7 @@ public class SessionService {
     @Transactional(noRollbackFor = UnauthorizedException.class)
     public SessionRotation rotate(String rawToken, Predicate<List<Roles>> allowed, String deviceId) {
         RefreshToken token = refreshTokenRepo.lockByTokenHash(hash(rawToken))
-                .orElseThrow(() -> new UnauthorizedException(INVALID));
+                .orElseThrow(() -> new UnauthorizedException(ErrorCode.INVALID_REFRESH_TOKEN, INVALID));
         Instant now = clock.instant();
 
         if (token.getRevokedAt() != null) {
@@ -109,10 +110,10 @@ public class SessionService {
             if (token.getRevokeReason() == SessionEndReason.SUPERSEDED) {
                 endFamily(token, SessionEndReason.REUSE_DETECTED, now);
             }
-            throw new UnauthorizedException(INVALID);
+            throw new UnauthorizedException(ErrorCode.INVALID_REFRESH_TOKEN, INVALID);
         }
         if (!now.isBefore(token.getExpiresAt())) {
-            throw new UnauthorizedException(INVALID);
+            throw new UnauthorizedException(ErrorCode.INVALID_REFRESH_TOKEN, INVALID);
         }
         if (token.getReplacedAt() != null) {
             RefreshToken newer = refreshTokenRepo.findFirstByParentIdOrderByIssuedAtDesc(token.getId()).orElse(null);
@@ -121,7 +122,7 @@ public class SessionService {
                     && !now.isAfter(token.getReplacedAt().plusSeconds(refreshRetryGraceSeconds));
             if (!retriedRefresh) {
                 endFamily(token, SessionEndReason.REUSE_DETECTED, now);
-                throw new UnauthorizedException(INVALID);
+                throw new UnauthorizedException(ErrorCode.INVALID_REFRESH_TOKEN, INVALID);
             }
             newer.setRevokedAt(now);
             newer.setRevokeReason(SessionEndReason.SUPERSEDED);
@@ -129,14 +130,14 @@ public class SessionService {
 
         // Another phone holding a copy of the token can't use it (and the copy reveals nothing).
         if (token.getDeviceId() != null && (deviceId == null || !token.getDeviceId().equals(deviceId.trim()))) {
-            throw new UnauthorizedException(INVALID);
+            throw new UnauthorizedException(ErrorCode.INVALID_REFRESH_TOKEN, INVALID);
         }
 
         Staff staff = token.getStaff();
         List<Roles> roles = staff.getRoles() == null ? List.of()
                 : staff.getRoles().stream().map(role -> role.getRole()).toList();
         if (staff.getStaffStatus() != StaffStatus.ACTIVE || !allowed.test(roles)) {
-            throw new UnauthorizedException(INVALID);
+            throw new UnauthorizedException(ErrorCode.INVALID_REFRESH_TOKEN, INVALID);
         }
 
         token.setReplacedAt(now);

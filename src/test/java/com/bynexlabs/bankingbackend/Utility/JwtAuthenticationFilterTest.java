@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
 import com.bynexlabs.bankingbackend.service.StaffService;
 import org.junit.jupiter.api.AfterEach;
@@ -95,7 +96,8 @@ class JwtAuthenticationFilterTest {
     @Test
     void tokenFromAnEndedSessionIsNotAuthenticated() throws Exception {
         givenValidTokenFor("900110");
-        when(staffService.getStaffRoles("900110", ISSUED)).thenThrow(new UnauthorizedException("Session has ended"));
+        when(staffService.getStaffRoles("900110", ISSUED)).thenThrow(new UnauthorizedException(ErrorCode.SESSION_ENDED,
+                "Session has ended"));
 
         runFilterWithToken();
 
@@ -105,7 +107,8 @@ class JwtAuthenticationFilterTest {
     @Test
     void inactiveOrUnknownStaffIsNotAuthenticated() throws Exception {
         givenValidTokenFor("900101");
-        when(staffService.getStaffRoles("900101", ISSUED)).thenThrow(new UnauthorizedException("Staff account inactive or not found"));
+        when(staffService.getStaffRoles("900101", ISSUED)).thenThrow(
+                new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE, "Staff account inactive or not found"));
 
         runFilterWithToken();
 

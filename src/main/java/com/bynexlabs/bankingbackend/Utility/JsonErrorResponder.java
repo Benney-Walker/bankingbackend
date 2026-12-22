@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,7 @@ public class JsonErrorResponder {
     private final ErrorBodyFactory errorBodyFactory;
 
     public void write(HttpServletRequest request, HttpServletResponse response,
-                      HttpStatus status, String message, String code) throws IOException {
+                      HttpStatus status, String message, ErrorCode code) throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

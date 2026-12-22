@@ -19,6 +19,7 @@ import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.KycDocumentType;
 import com.bynexlabs.bankingbackend.constant.KycStatus;
 import com.bynexlabs.bankingbackend.constant.VerificationMethod;
@@ -89,7 +90,8 @@ public class KycService {
     @Transactional
     public ResponseEntity<?> submitKyc(UUID memberId, String documentType, String idNumber, MultipartFile file, Staff uploader) {
         if (uploader == null) {
-            throw new UnauthorizedException("Staff account not found or inactive");
+            throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
+                    "Staff account not found or inactive");
         }
         // Check the request before uploading anything, so bad input leaves no orphaned file in R2.
         KycDocumentType type = parseDocumentType(documentType);
@@ -97,9 +99,10 @@ public class KycService {
         IdNumberRules.requireValidFormat(type, normalizedIdNumber);
         KycImageType imageType = KycUploadRules.validate(file);
         Member member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.MEMBER_NOT_FOUND, "Member not found"));
         if (kycRepository.existsByIdNumberAndMember_IdNot(normalizedIdNumber, memberId)) {
-            throw new ConflictException("This ID number is already registered to another member");
+            throw new ConflictException(ErrorCode.ID_NUMBER_TAKEN,
+                    "This ID number is already registered to another member");
         }
 
         MemberKycRecord existing = kycRepository.findByMember_Id(memberId).orElse(null);
@@ -120,7 +123,8 @@ public class KycService {
             kycRecord = kycRepository.lockById(existing.getId()).orElseThrow();
             if (kycRecord.getStatus() != KycStatus.REJECTED) {
                 storageService.deleteKycDocument(documentKey);
-                throw new ConflictException("This member's KYC document is no longer awaiting a re-upload");
+                throw new ConflictException(ErrorCode.KYC_NOT_AWAITING_REUPLOAD,
+                        "This member's KYC document is no longer awaiting a re-upload");
             }
             replacedKey = kycRecord.getDocumentUrl();
             kycRecord.setRejectionReason(null);
@@ -139,7 +143,8 @@ public class KycService {
         } catch (DataIntegrityViolationException e) {
             // A simultaneous submission for the same member, or the same ID number for another
             // member, reached the database constraint first (V19 / V21).
-            throw new ConflictException("A KYC record for this member or this ID number already exists");
+            throw new ConflictException(ErrorCode.KYC_RECORD_EXISTS,
+                    "A KYC record for this member or this ID number already exists");
         }
 
         // Through the outbox: the verification message exists only if the record committed,
@@ -165,13 +170,14 @@ public class KycService {
 
     private void requireAllowedReupload(MemberKycRecord existing, Member member, Staff uploader) {
         if (existing.getStatus() != KycStatus.REJECTED) {
-            throw new ConflictException("A KYC document has already been submitted for this member");
+            throw new ConflictException(ErrorCode.KYC_ALREADY_SUBMITTED,
+                    "A KYC document has already been submitted for this member");
         }
         Staff registeredBy = member.getRegisteredBy();
         if (registeredBy == null || !registeredBy.getId().equals(uploader.getId())) {
             // Members registered before V20 have no registering staff recorded, so nobody passes
             // this check for them yet; the owner is deciding who may re-upload in that case.
-            throw new ForbiddenException(
+            throw new ForbiddenException(ErrorCode.KYC_REUPLOAD_NOT_ALLOWED, 
                     "Only the staff member who registered this member can re-upload their KYC document");
         }
     }
@@ -202,10 +208,12 @@ public class KycService {
         if (staff == null) {
             // JwtAuthenticationFilter already rejects inactive staff; this guards against a
             // staff record that disappeared mid-request.
-            throw new UnauthorizedException("Staff account not found or inactive");
+            throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
+                    "Staff account not found or inactive");
         }
         Member member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new ResourceNotFoundException("Could not find membership record to update"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.MEMBER_NOT_FOUND,
+                        "Could not find membership record to update"));
         MemberKycRecord kycRecord = reviewableRecord(memberId);
 
         memberAccountService.activateMemberAccounts(member, kycRecord, VerificationMethod.MANUAL, staff);
@@ -224,10 +232,12 @@ public class KycService {
     @Transactional
     public ResponseEntity<?> rejectKycManually(UUID memberId, String reason, Staff staff) {
         if (staff == null) {
-            throw new UnauthorizedException("Staff account not found or inactive");
+            throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
+                    "Staff account not found or inactive");
         }
         memberRepository.findById(memberId)
-                .orElseThrow(() -> new ResourceNotFoundException("Could not find membership record to update"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.MEMBER_NOT_FOUND,
+                        "Could not find membership record to update"));
         MemberKycRecord kycRecord = reviewableRecord(memberId);
 
         kycRecord.setStatus(KycStatus.REJECTED);
@@ -248,10 +258,12 @@ public class KycService {
     // review can't overlap with the automated check writing its result.
     private MemberKycRecord reviewableRecord(UUID memberId) {
         MemberKycRecord found = kycRepository.findByMember_Id(memberId)
-                .orElseThrow(() -> new ConflictException("This member has not submitted a KYC document yet"));
+                .orElseThrow(() -> new ConflictException(ErrorCode.KYC_NOT_SUBMITTED,
+                        "This member has not submitted a KYC document yet"));
         MemberKycRecord record = kycRepository.lockById(found.getId()).orElseThrow();
         if (record.getStatus() != KycStatus.PENDING && record.getStatus() != KycStatus.MANUAL_REVIEW) {
-            throw new ConflictException("This member's KYC is " + record.getStatus() + " and can't be reviewed");
+            throw new ConflictException(ErrorCode.KYC_NOT_REVIEWABLE,
+                    "This member's KYC is " + record.getStatus() + " and can't be reviewed");
         }
         return record;
     }
@@ -267,7 +279,8 @@ public class KycService {
                                                        String viewerStaffId, boolean viewerIsAdmin) {
         KycStatus kycStatus = parseStatus(status);
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BadRequestException("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
+            throw new BadRequestException(ErrorCode.PAGE_OUT_OF_RANGE,
+                    "page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
         }
         // Oldest first, so the review list works as a queue.
         PageRequest pageRequest = PageRequest.of(page, size, Sort.by("createdAt"));
@@ -302,11 +315,13 @@ public class KycService {
 
     private MemberKycRecord visibleRecord(UUID memberId, String viewerStaffId, boolean viewerIsAdmin) {
         MemberKycRecord record = kycRepository.findByMember_Id(memberId)
-                .orElseThrow(() -> new ResourceNotFoundException("No KYC record for this member"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.KYC_RECORD_NOT_FOUND,
+                        "No KYC record for this member"));
         if (!viewerIsAdmin) {
             Staff registeredBy = record.getMember().getRegisteredBy();
             if (registeredBy == null || viewerStaffId == null || !viewerStaffId.equals(registeredBy.getStaffId())) {
-                throw new ForbiddenException("You can only view KYC records of members you registered");
+                throw new ForbiddenException(ErrorCode.KYC_RECORD_NOT_YOURS,
+                        "You can only view KYC records of members you registered");
             }
         }
         return record;
@@ -331,7 +346,8 @@ public class KycService {
         try {
             return KycStatus.valueOf(status.trim().toUpperCase());
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException("status must be one of " + Arrays.toString(KycStatus.values()));
+            throw new BadRequestException(ErrorCode.INVALID_KYC_STATUS,
+                    "status must be one of " + Arrays.toString(KycStatus.values()));
         }
     }
 
@@ -471,11 +487,11 @@ public class KycService {
     // depend on how staff typed it. Per-card-type formats are checked by IdNumberRules.
     static String normalizeIdNumber(String idNumber) {
         if (idNumber == null || idNumber.isBlank()) {
-            throw new BadRequestException("ID number is required");
+            throw new BadRequestException(ErrorCode.ID_NUMBER_REQUIRED, "ID number is required");
         }
         String normalized = idNumber.trim().toUpperCase();
         if (normalized.length() > 50) {
-            throw new BadRequestException("ID number must be at most 50 characters");
+            throw new BadRequestException(ErrorCode.ID_NUMBER_TOO_LONG, "ID number must be at most 50 characters");
         }
         return normalized;
     }
@@ -484,7 +500,8 @@ public class KycService {
         try {
             return KycDocumentType.valueOf(documentType.trim().toUpperCase());
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BadRequestException("Document type must be one of " + Arrays.toString(KycDocumentType.values()));
+            throw new BadRequestException(ErrorCode.INVALID_DOCUMENT_TYPE,
+                    "Document type must be one of " + Arrays.toString(KycDocumentType.values()));
         }
     }
 }

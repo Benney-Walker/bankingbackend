@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -42,9 +43,9 @@ public class ErrorBodyFactory {
         return body;
     }
 
-    public Map<String, Object> createWithCode(HttpStatus status, Object message, String path, String code) {
+    public Map<String, Object> createWithCode(HttpStatus status, Object message, String path, ErrorCode code) {
         Map<String, Object> body = create(status, message, path);
-        body.put(CODE_FIELD, code);
+        body.put(CODE_FIELD, code.name());
         return body;
     }
 }

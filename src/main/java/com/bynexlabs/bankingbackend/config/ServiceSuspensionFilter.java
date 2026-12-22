@@ -1,6 +1,7 @@
 package com.bynexlabs.bankingbackend.config;
 
 import com.bynexlabs.bankingbackend.Utility.JsonErrorResponder;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.service.ServiceStatusService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -29,8 +30,6 @@ public class ServiceSuspensionFilter extends OncePerRequestFilter {
 
     static final String SUSPENDED_MESSAGE = "This credit union's service is suspended. Contact Bynex Labs.";
 
-    static final String SUSPENDED_CODE = "SERVICE_SUSPENDED";
-
     private static final String HEALTH_PATH = "/actuator/health";
 
     private final ServiceStatusService serviceStatusService;
@@ -57,6 +56,7 @@ public class ServiceSuspensionFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        errorResponder.write(request, response, HttpStatus.FORBIDDEN, SUSPENDED_MESSAGE, SUSPENDED_CODE);
+        errorResponder.write(request, response, HttpStatus.FORBIDDEN, SUSPENDED_MESSAGE,
+                ErrorCode.SERVICE_SUSPENDED);
     }
 }

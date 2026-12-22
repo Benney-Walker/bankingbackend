@@ -8,6 +8,7 @@ import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.Utility.MoneyRules;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
 import com.bynexlabs.bankingbackend.constant.CollectorSubmissionStatus;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.constant.SessionEndReason;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
@@ -89,13 +90,15 @@ public class CollectorSubmissionService {
         }
         LocalDateTime now = LocalDateTime.now(clock);
         if (closedOn(locked.getId(), now.toLocalDate())) {
-            throw new ConflictException("Your collections for today have already been approved");
+            throw new ConflictException(ErrorCode.COLLECTIONS_ALREADY_APPROVED,
+                    "Your collections for today have already been approved");
         }
 
         // Payments are applied on arrival (2026-11-23). Only a payment saved under the old
         // 10-minute window can still be PENDING; CollectorPaymentFinalizer applies it within a minute.
         if (!transactionRepo.findPendingCollectorPayments(locked.getId()).isEmpty()) {
-            throw new ConflictException("Some of your payments are still being applied. Try again in a minute");
+            throw new ConflictException(ErrorCode.PAYMENTS_STILL_APPLYING,
+                    "Some of your payments are still being applied. Try again in a minute");
         }
 
         List<Transaction> payments = transactionRepo.findUnsubmittedCollectorPayments(locked.getId());
@@ -143,10 +146,12 @@ public class CollectorSubmissionService {
     public void requireCanRecord(Staff collector) {
         Staff locked = lockCollector(collector.getId());
         if (submissionRepo.existsByCollector_IdAndStatus(locked.getId(), CollectorSubmissionStatus.SUBMITTED)) {
-            throw new ConflictException("You've submitted your collections for the day. No more payments can be recorded until they're approved");
+            throw new ConflictException(ErrorCode.COLLECTIONS_SUBMITTED,
+                    "You've submitted your collections for the day. No more payments can be recorded until they're approved");
         }
         if (closedOn(locked.getId(), LocalDate.now(clock))) {
-            throw new ConflictException("Your collections for today have been approved. You can record again tomorrow");
+            throw new ConflictException(ErrorCode.COLLECTIONS_APPROVED_RECORD_TOMORROW,
+                    "Your collections for today have been approved. You can record again tomorrow");
         }
     }
 
@@ -160,7 +165,8 @@ public class CollectorSubmissionService {
         submissionRepo.findFirstByCollector_IdOrderBySubmittedAtDesc(collector.getId())
                 .filter(last -> !createdAt.isAfter(last.getSubmittedAt()))
                 .ifPresent(last -> {
-                    throw new ConflictException("This payment was recorded before your submission of "
+                    throw new ConflictException(ErrorCode.PAYMENT_BEFORE_SUBMISSION,
+                            "This payment was recorded before your submission of "
                             + last.getSubmittedAt().format(DATE_TIME) + " and can't be added to it now. "
                             + "See the office");
                 });
@@ -184,7 +190,7 @@ public class CollectorSubmissionService {
             return new PagedModel<>(submissionRepo.findByStatus(wanted, pageRequest).map(s -> response(s, false)));
         }
         if (reviewer.getBranch() == null) {
-            throw new ForbiddenException("You are not assigned to a branch");
+            throw new ForbiddenException(ErrorCode.NO_BRANCH_ASSIGNED, "You are not assigned to a branch");
         }
         return new PagedModel<>(submissionRepo.findByStatusAndBranch_Id(wanted, reviewer.getBranch().getId(), pageRequest)
                 .map(s -> response(s, false)));
@@ -194,7 +200,8 @@ public class CollectorSubmissionService {
     @Transactional(readOnly = true)
     public CollectorSubmissionResponse get(UUID submissionId, Staff reviewer, boolean reviewerIsAdmin) {
         CollectorSubmission submission = submissionRepo.findById(submissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Submission not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.SUBMISSION_NOT_FOUND,
+                        "Submission not found"));
         requireReviewerBranch(submission, reviewer, reviewerIsAdmin);
         return response(submission, true);
     }
@@ -208,13 +215,15 @@ public class CollectorSubmissionService {
                                                boolean approverIsAdmin) {
         BigDecimal counted = requireValidCounted(countedAmount);
         CollectorSubmission submission = submissionRepo.lockById(submissionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Submission not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.SUBMISSION_NOT_FOUND,
+                        "Submission not found"));
         requireReviewerBranch(submission, approver, approverIsAdmin);
         if (submission.getStatus() == CollectorSubmissionStatus.APPROVED) {
             if (submission.getCountedAmount().compareTo(counted) == 0) {
                 return response(submission, true);
             }
-            throw new ConflictException("This submission was already approved with GHS "
+            throw new ConflictException(ErrorCode.SUBMISSION_ALREADY_APPROVED,
+                    "This submission was already approved with GHS "
                     + MoneyMovementService.ghs(submission.getCountedAmount()) + " counted");
         }
 
@@ -222,7 +231,8 @@ public class CollectorSubmissionService {
         // the expected cash before the day can be approved; the submission stays waiting.
         BigDecimal expected = submission.getExpectedAmount();
         if (counted.compareTo(expected) < 0) {
-            throw new ConflictException("The cash counted is GHS " + MoneyMovementService.ghs(expected.subtract(counted))
+            throw new ConflictException(ErrorCode.CASH_COUNT_SHORT,
+                    "The cash counted is GHS " + MoneyMovementService.ghs(expected.subtract(counted))
                     + " short of the expected GHS " + MoneyMovementService.ghs(expected)
                     + ". The collector must hand in the full amount before this can be approved");
         }
@@ -267,7 +277,7 @@ public class CollectorSubmissionService {
 
     private Staff lockCollector(UUID collectorId) {
         return staffRepo.lockById(collectorId)
-                .orElseThrow(() -> new ResourceNotFoundException("Collector not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.COLLECTOR_NOT_FOUND, "Collector not found"));
     }
 
     private boolean closedOn(UUID collectorId, LocalDate day) {
@@ -281,16 +291,17 @@ public class CollectorSubmissionService {
             return;
         }
         if (reviewer.getBranch() == null || !reviewer.getBranch().getId().equals(submission.getBranch().getId())) {
-            throw new ForbiddenException("This submission is from another branch");
+            throw new ForbiddenException(ErrorCode.SUBMISSION_NOT_IN_YOUR_BRANCH,
+                    "This submission is from another branch");
         }
     }
 
     private static BigDecimal requireValidCounted(BigDecimal counted) {
         if (counted == null) {
-            throw new BadRequestException("countedAmount is required");
+            throw new BadRequestException(ErrorCode.COUNTED_AMOUNT_REQUIRED, "countedAmount is required");
         }
         if (counted.signum() < 0) {
-            throw new BadRequestException("countedAmount can't be negative");
+            throw new BadRequestException(ErrorCode.COUNTED_AMOUNT_NEGATIVE, "countedAmount can't be negative");
         }
         return counted.signum() == 0 ? BigDecimal.ZERO : MoneyRules.requireValidAmount(counted);
     }
@@ -305,7 +316,8 @@ public class CollectorSubmissionService {
 
     private static PageRequest pageRequest(int page, int size) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BadRequestException("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
+            throw new BadRequestException(ErrorCode.PAGE_OUT_OF_RANGE,
+                    "page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
         }
         return PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "submittedAt"));
     }

@@ -4,6 +4,7 @@ import com.bynexlabs.bankingbackend.DTO.staff.StaffResponse;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -91,9 +92,9 @@ public class LoginAttemptService {
     @Transactional
     public StaffResponse unlock(String staffId, String adminStaffId) {
         Staff staff = staffRepo.findByStaffId(staffId)
-                .orElseThrow(() -> new ResourceNotFoundException("Staff not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.STAFF_NOT_FOUND, "Staff not found"));
         if (staffRepo.unlock(staff.getId()) == 0) {
-            throw new ConflictException("This account isn't locked");
+            throw new ConflictException(ErrorCode.ACCOUNT_NOT_LOCKED, "This account isn't locked");
         }
         auditLogService.recordAs(adminStaffId, AuditAction.STAFF_UNLOCKED, AuditTargetType.STAFF, staff.getStaffId(),
                 "Unlocked");

@@ -10,6 +10,7 @@ import com.bynexlabs.bankingbackend.Utility.PhoneNumberRules;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
@@ -69,17 +70,20 @@ public class MemberUpdateProposalService {
     @Transactional
     public MemberUpdateProposalResponse propose(UUID memberId, MemberUpdateRequest request, Staff requester) {
         Member member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new ResourceNotFoundException("Member not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.MEMBER_NOT_FOUND, "Member not found"));
         PhoneNumberRules.requireLocalFormat(request.getPhoneNumber());
         if (memberRepository.existsByPhoneNumberAndIdNot(request.getPhoneNumber(), memberId)) {
-            throw new ConflictException("A member with this phone number already exists.");
+            throw new ConflictException(ErrorCode.MEMBER_PHONE_TAKEN,
+                    "A member with this phone number already exists.");
         }
         List<String> changed = changedFields(member, request);
         if (changed.isEmpty()) {
-            throw new BadRequestException("Nothing to change: these are the member's current details");
+            throw new BadRequestException(ErrorCode.NOTHING_TO_CHANGE,
+                    "Nothing to change: these are the member's current details");
         }
         if (proposalRepo.existsByMember_IdAndStatus(memberId, MemberUpdateStatus.PENDING)) {
-            throw new ConflictException("This member already has a change waiting for approval");
+            throw new ConflictException(ErrorCode.MEMBER_UPDATE_PENDING,
+                    "This member already has a change waiting for approval");
         }
 
         MemberUpdateProposal proposal = proposalRepo.save(MemberUpdateProposal.builder()
@@ -130,7 +134,7 @@ public class MemberUpdateProposalService {
     @Transactional
     public MemberUpdateProposalResponse reject(UUID requestId, String reason, Staff administrator) {
         if (reason == null || reason.isBlank()) {
-            throw new BadRequestException("A rejection reason is required");
+            throw new BadRequestException(ErrorCode.REJECTION_REASON_REQUIRED, "A rejection reason is required");
         }
         MemberUpdateProposal proposal = lockForReview(requestId);
         reviewed(proposal, MemberUpdateStatus.REJECTED, administrator, reason.trim());
@@ -155,9 +159,11 @@ public class MemberUpdateProposalService {
 
     private MemberUpdateProposal lockForReview(UUID requestId) {
         MemberUpdateProposal proposal = proposalRepo.lockById(requestId)
-                .orElseThrow(() -> new ResourceNotFoundException("Update request not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.UPDATE_REQUEST_NOT_FOUND,
+                        "Update request not found"));
         if (proposal.getStatus() != MemberUpdateStatus.PENDING) {
-            throw new ConflictException("This request was already " + proposal.getStatus().name().toLowerCase());
+            throw new ConflictException(ErrorCode.UPDATE_REQUEST_ALREADY_REVIEWED,
+                    "This request was already " + proposal.getStatus().name().toLowerCase());
         }
         return proposal;
     }
@@ -179,7 +185,8 @@ public class MemberUpdateProposalService {
 
     private static PageRequest pageRequest(int page, int size) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BadRequestException("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
+            throw new BadRequestException(ErrorCode.PAGE_OUT_OF_RANGE,
+                    "page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
         }
         return PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "requestedAt"));
     }

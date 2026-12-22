@@ -5,6 +5,7 @@ import com.bynexlabs.bankingbackend.Repository.PostingRuleRepo;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
 import com.bynexlabs.bankingbackend.constant.EntryType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.MatchSide;
 import com.bynexlabs.bankingbackend.exception.InternalServerError;
 import com.bynexlabs.bankingbackend.models.GLAccount;
@@ -113,6 +114,7 @@ public class PostingService {
         // A configuration problem, not the user's fault: log the detail, keep the response generic.
         log.error("Posting rules for {} (primary {}, counterparty {}) are incomplete: {}",
                 posting.event(), posting.primaryType(), posting.counterpartyType(), problem);
-        return new InternalServerError("The ledger isn't set up for this transaction. Nothing was recorded.");
+        return new InternalServerError(ErrorCode.LEDGER_NOT_SET_UP,
+                "The ledger isn't set up for this transaction. Nothing was recorded.");
     }
 }

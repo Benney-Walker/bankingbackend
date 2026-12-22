@@ -88,7 +88,7 @@ PUT /api/provisioning/v1/service-status
 ```
 
 - **Checks** (any failure → 401 "Invalid service status command", nothing changes): `alg` exactly `EdDSA`; signature valid with `COMPANY_PUBLIC_KEY`; `iss` `bynexlabs` and `type` `service-status`; `aud` contains `PUBLIC_BASE_URL` exactly; not expired (60 s clock skew); `iat` at most 5 minutes ahead; valid for at most 10 minutes (`exp` − `iat`); `jti` present and never used before; `status` `SUSPENDED` or `ACTIVE`; `reason` at most 500 characters.
-- **Answers:** 200 `{ "status" }` (repeating the current status is fine); 400 when the body has no command; 401 as above; 404 when `COMPANY_PUBLIC_KEY` or `PUBLIC_BASE_URL` isn't set.
+- **Answers:** 200 `{ "status" }` (repeating the current status is fine); 400 `SERVICE_STATUS_COMMAND_REQUIRED` when the body has no command; 401 `INVALID_SERVICE_STATUS_COMMAND` as above; 404 `SERVICE_STATUS_DISABLED` when `COMPANY_PUBLIC_KEY` or `PUBLIC_BASE_URL` isn't set.
 - **Replays:** each `jti` is stored (`used_service_status_command`, V51) until the command could no longer pass, then deleted.
 - **While suspended:** the status is stored in the database (`service_status`, V51), so it survives restarts. Every request gets 403 with `"code": "SERVICE_SUSPENDED"` and "This credit union's service is suspended. Contact Bynex Labs.", sign-in and the password reset website included, except this endpoint and `/actuator/health`. The check runs right after CORS, before any token. The status is cached for 10 seconds; a change takes effect at once on the instance that applied it.
 - **API block only:** background jobs and queue consumers keep running, and suspension changes no data.
@@ -197,13 +197,14 @@ Every error uses the same JSON body (owner decisions 2026-12-22, as the company 
   "error": "Unauthorized",
   "message": "Sign in required, or your session has expired",
   "path": "/api/staff/v1/me",
-  "code": "UNAUTHORIZED"
+  "code": "SIGN_IN_REQUIRED"
 }
 ```
 
 - `timestamp` is UTC, with `Z`.
-- `code`: every 401 and 403 carries one (for now the status name). Other errors get their specific code once the error-code table is approved.
-- Validation failures (400) have the field → message map as `message`, and no code.
+- `code`: every error carries a specific code from the `ErrorCode` enum (owner-approved table, 2026-12-22), e.g. `MEMBER_PHONE_TAKEN`, `INSUFFICIENT_BALANCE`, `SESSION_ENDED`. Apps should branch on `code`; `message` is English text to show as a fallback. Codes are never renamed.
+- Validation failures (400) have the field → message map as `message`, and no code. The same goes for `set-up-server`'s own field checks (`ValidationFailedException`).
+- Errors Spring raises have fixed codes: `SIGN_IN_REQUIRED` (401, no or expired token), `ACCESS_DENIED` (403, role not allowed), `INVALID_CREDENTIALS` (401), `ACCOUNT_LOCKED` (403), `RESOURCE_NOT_FOUND` (404, unknown path), `METHOD_NOT_ALLOWED` (405), `UNSUPPORTED_MEDIA_TYPE` (415), `MALFORMED_BODY`, `INVALID_PARAMETER`, `MISSING_PARAMETER`, `MISSING_PART` (400), `KYC_DOCUMENT_TOO_LARGE` (413), `INTERNAL_ERROR` (500). While suspended: `SERVICE_SUSPENDED` (403).
 - The security filters' 401/403 bodies are written with the JSON mapper (`JsonErrorResponder`) and fixed messages: "Sign in required, or your session has expired" / "You do not have permission to perform this action".
 
 | Status | When |
@@ -218,7 +219,7 @@ Every error uses the same JSON body (owner decisions 2026-12-22, as the company 
 | 409 | Duplicate staff (name + date of birth, phone, email), duplicate member phone, a second KYC submission for the same member; an administrator deactivating themselves or removing their own `ADMINISTRATOR` role; any change that would leave no active administrator |
 | 500 | Anything unexpected; the body never contains internal details, which are logged instead |
 
-Services raise `BadRequestException`, `ConflictException`, `ResourceNotFoundException`, `UnauthorizedException`, `InternalServerError` and others (all extend `ApiException` in the `exception` package), and `GlobalExceptionHandler` builds the body. Success response bodies are unchanged.
+Services raise `BadRequestException`, `ConflictException`, `ResourceNotFoundException`, `UnauthorizedException`, `InternalServerError` and others (all extend `ApiException` in the `exception` package), each with an `ErrorCode` (required), and `GlobalExceptionHandler` builds the body. Success response bodies are unchanged.
 
 ## Sessions
 

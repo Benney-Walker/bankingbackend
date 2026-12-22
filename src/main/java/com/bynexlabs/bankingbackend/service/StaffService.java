@@ -18,6 +18,7 @@ import com.bynexlabs.bankingbackend.Utility.PhoneNumberRules;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.Gender;
 import com.bynexlabs.bankingbackend.constant.Id_Type;
 import com.bynexlabs.bankingbackend.constant.Roles;
@@ -109,13 +110,13 @@ public class StaffService {
         // Same duplicate rules as add-staff, ignoring the staff member being edited.
         if (staffRepo.existsByFirstNameAndLastNameAndDateOfBirthAndStaffIdNot(
                 request.getFirstName(), request.getLastName(), dob, staffId)) {
-            throw new ConflictException("Staff already exist");
+            throw new ConflictException(ErrorCode.STAFF_ALREADY_EXISTS, "Staff already exist");
         }
         if (staffRepo.existsByPhoneNumberAndStaffIdNot(request.getPhoneNumber(), staffId)) {
-            throw new ConflictException("Phone number already exist");
+            throw new ConflictException(ErrorCode.STAFF_PHONE_TAKEN, "Phone number already exist");
         }
         if (staffRepo.existsByEmailAndStaffIdNot(request.getEmail(), staffId)) {
-            throw new ConflictException("Email already exist");
+            throw new ConflictException(ErrorCode.STAFF_EMAIL_TAKEN, "Email already exist");
         }
 
         // Field names only: the audit log records what changed, not the personal details themselves.
@@ -170,7 +171,8 @@ public class StaffService {
                 && !requested.contains(Roles.MANAGER);
         if (losesAdministrator) {
             if (staffId.equals(actingStaffId)) {
-                throw new ConflictException("You cannot remove your own MANAGER role");
+                throw new ConflictException(ErrorCode.CANNOT_REMOVE_OWN_MANAGER_ROLE,
+                        "You cannot remove your own MANAGER role");
             }
             if (staff.getStaffStatus() == StaffStatus.ACTIVE) {
                 requireAnotherActiveAdministrator(staffId);
@@ -207,7 +209,7 @@ public class StaffService {
     public StaffResponse deactivateStaff(String staffId, String actingStaffId) {
         Staff staff = findStaffOrThrow(staffId);
         if (staffId.equals(actingStaffId)) {
-            throw new ConflictException("You cannot deactivate your own account");
+            throw new ConflictException(ErrorCode.CANNOT_DEACTIVATE_SELF, "You cannot deactivate your own account");
         }
         if (staff.getStaffStatus() == StaffStatus.INACTIVE) {
             return StaffResponse.from(staff);
@@ -248,7 +250,7 @@ public class StaffService {
     private void requireAnotherActiveAdministrator(String staffId) {
         long others = staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.MANAGER, StaffStatus.ACTIVE, staffId);
         if (others == 0) {
-            throw new ConflictException("At least one active MANAGER is required");
+            throw new ConflictException(ErrorCode.LAST_ACTIVE_MANAGER, "At least one active MANAGER is required");
         }
     }
 
@@ -256,7 +258,8 @@ public class StaffService {
     // can't be combined with ADMINISTRATOR or AGENT.
     static void requireValidRoleCombination(Collection<Roles> roles) {
         if (roles.contains(Roles.COLLECTOR) && roles.size() > 1) {
-            throw new BadRequestException("COLLECTOR can't be combined with other roles");
+            throw new BadRequestException(ErrorCode.COLLECTOR_ROLE_EXCLUSIVE,
+                    "COLLECTOR can't be combined with other roles");
         }
     }
 
@@ -264,11 +267,12 @@ public class StaffService {
     // Locks the branch row first so two concurrent changes can't both pass the check.
     private void requireNoOtherActiveAgent(UUID branchId, String staffId) {
         Branch branch = branchRepo.lockById(branchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Branch not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.BRANCH_NOT_FOUND, "Branch not found"));
         long agents = staffRolesRepo.countOtherStaffInBranchWithRoleAndStatus(
                 Roles.AGENT, StaffStatus.ACTIVE, branch.getId(), staffId);
         if (agents > 0) {
-            throw new ConflictException("Branch " + branch.getName() + " already has an active agent");
+            throw new ConflictException(ErrorCode.BRANCH_HAS_ACTIVE_AGENT,
+                    "Branch " + branch.getName() + " already has an active agent");
         }
     }
 
@@ -317,15 +321,15 @@ public class StaffService {
     private Staff saveNewStaff(StaffDetails info, LocalDate dob, List<Roles> roles, Gender gender) {
         if (staffRepo.existsByFirstNameAndLastNameAndDateOfBirth(
                         info.getFirstName(), info.getLastName(), dob)) {
-            throw new ConflictException("Staff already exist");
+            throw new ConflictException(ErrorCode.STAFF_ALREADY_EXISTS, "Staff already exist");
         }
 
         if (staffRepo.existsByPhoneNumber(info.getPhoneNumber())) {
-            throw new ConflictException("Phone number already exist");
+            throw new ConflictException(ErrorCode.STAFF_PHONE_TAKEN, "Phone number already exist");
         }
 
         if (staffRepo.existsByEmail(info.getEmail())) {
-            throw new ConflictException("Email already exist");
+            throw new ConflictException(ErrorCode.STAFF_EMAIL_TAKEN, "Email already exist");
         }
 
         Branch branch = lookUpService.getBranchDetails(info.getBranchId());
@@ -400,12 +404,13 @@ public class StaffService {
     public List<GrantedAuthority> getStaffRoles(String staffId, Instant tokenIssuedAt) {
         Staff staff = staffRepo.findByStaffId(staffId).orElse(null);
         if (staff == null || staff.getStaffStatus() != StaffStatus.ACTIVE) {
-            throw new UnauthorizedException("Staff account inactive or not found");
+            throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
+                    "Staff account inactive or not found");
         }
         // Sessions ended after this token was issued (SessionService): refuse it at once.
         Instant cutoff = staff.getSessionsValidAfter();
         if (cutoff != null && (tokenIssuedAt == null || tokenIssuedAt.isBefore(cutoff))) {
-            throw new UnauthorizedException("Session has ended");
+            throw new UnauthorizedException(ErrorCode.SESSION_ENDED, "Session has ended");
         }
 
         return staff.getRoles().stream().map(
@@ -419,7 +424,7 @@ public class StaffService {
             try {
                 roles.add(Roles.valueOf(requested.toUpperCase()));
             } catch (IllegalArgumentException | NullPointerException e) {
-                throw new BadRequestException("Invalid role: " + requested
+                throw new BadRequestException(ErrorCode.INVALID_ROLE, "Invalid role: " + requested
                         + ". Allowed roles: " + Arrays.toString(Roles.values()));
             }
         }
@@ -443,14 +448,15 @@ public class StaffService {
 
     private Staff findStaffOrThrow(String staffId) {
         return staffRepo.findByStaffId(staffId)
-                .orElseThrow(() -> new ResourceNotFoundException("Staff not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.STAFF_NOT_FOUND, "Staff not found"));
     }
 
     private LocalDate parseDateOfBirth(String dateOfBirth) {
         try {
             return LocalDate.parse(dateOfBirth, DateTimeFormatter.ISO_DATE);
         } catch (DateTimeParseException e) {
-            throw new BadRequestException("Invalid date of birth; expected yyyy-MM-dd");
+            throw new BadRequestException(ErrorCode.INVALID_DATE_OF_BIRTH,
+                    "Invalid date of birth; expected yyyy-MM-dd");
         }
     }
 

@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 
 import java.math.BigDecimal;
@@ -21,16 +22,17 @@ public final class MoneyRules {
 
     public static BigDecimal requireValidAmount(BigDecimal amount) {
         if (amount == null) {
-            throw new BadRequestException("Amount is required");
+            throw new BadRequestException(ErrorCode.AMOUNT_REQUIRED, "Amount is required");
         }
         if (amount.signum() <= 0) {
-            throw new BadRequestException("Amount must be greater than zero");
+            throw new BadRequestException(ErrorCode.AMOUNT_NOT_POSITIVE, "Amount must be greater than zero");
         }
         if (amount.stripTrailingZeros().scale() > MAX_SCALE) {
-            throw new BadRequestException("Amount can have at most " + MAX_SCALE + " decimal places");
+            throw new BadRequestException(ErrorCode.AMOUNT_TOO_MANY_DECIMALS,
+                    "Amount can have at most " + MAX_SCALE + " decimal places");
         }
         if (amount.compareTo(MAX_AMOUNT) > 0) {
-            throw new BadRequestException("Amount is too large");
+            throw new BadRequestException(ErrorCode.AMOUNT_TOO_LARGE, "Amount is too large");
         }
         return amount;
     }

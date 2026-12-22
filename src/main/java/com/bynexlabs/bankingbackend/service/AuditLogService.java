@@ -5,6 +5,7 @@ import com.bynexlabs.bankingbackend.Repository.AuditLogRepo;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.models.AuditLog;
 import jakarta.persistence.criteria.Predicate;
@@ -81,10 +82,11 @@ public class AuditLogService {
     public PagedModel<AuditLogEntryResponse> search(Instant from, Instant to, String actorStaffId, AuditAction action,
                                                     AuditTargetType targetType, String targetId, int page, int size) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BadRequestException("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
+            throw new BadRequestException(ErrorCode.PAGE_OUT_OF_RANGE,
+                    "page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
         }
         if (from != null && to != null && from.isAfter(to)) {
-            throw new BadRequestException("from can't be after to");
+            throw new BadRequestException(ErrorCode.DATE_RANGE_INVALID, "from can't be after to");
         }
         Specification<AuditLog> filter = (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();

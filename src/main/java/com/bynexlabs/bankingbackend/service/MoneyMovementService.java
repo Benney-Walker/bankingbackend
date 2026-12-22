@@ -10,6 +10,7 @@ import com.bynexlabs.bankingbackend.Utility.FeeRules;
 import com.bynexlabs.bankingbackend.Utility.MoneyRules;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
@@ -114,7 +115,8 @@ public class MoneyMovementService {
 
         FinancialSettings settings = settingsService.current();
         if (amount.compareTo(settings.getMinFirstDeposit()) < 0) {
-            throw new BadRequestException("The first deposit must be at least GHS " + ghs(settings.getMinFirstDeposit()));
+            throw new BadRequestException(ErrorCode.FIRST_DEPOSIT_TOO_SMALL,
+                    "The first deposit must be at least GHS " + ghs(settings.getMinFirstDeposit()));
         }
         BigDecimal shares = settings.getInitialShareAmount();
         BigDecimal remainder = amount.subtract(shares);
@@ -155,7 +157,8 @@ public class MoneyMovementService {
             return TransactionResponse.from(replay.get());
         }
         if (account.getAccountType() != AccountType.SHARES) {
-            throw new BadRequestException("Share purchases go to the member's shares account");
+            throw new BadRequestException(ErrorCode.WRONG_ACCOUNT_FOR_PAYMENT_TYPE,
+                    "Share purchases go to the member's shares account");
         }
         requireFirstDepositMade(account, "This member's first transaction must be a deposit");
 
@@ -198,7 +201,8 @@ public class MoneyMovementService {
         BigDecimal fee = FeeRules.withdrawalFee(settings, amount);
         BigDecimal left = account.getAvailableBalance().subtract(amount).subtract(fee);
         if (left.compareTo(settings.getWithdrawalMinBalance()) < 0) {
-            throw new ConflictException("Insufficient balance: the account must keep at least GHS "
+            throw new ConflictException(ErrorCode.INSUFFICIENT_BALANCE,
+                    "Insufficient balance: the account must keep at least GHS "
                     + ghs(settings.getWithdrawalMinBalance()) + " after the withdrawal and its fee of GHS " + ghs(fee)
                     + ". The most that can be withdrawn now is GHS " + ghs(maxWithdrawable(account, settings)));
         }
@@ -209,7 +213,8 @@ public class MoneyMovementService {
                 TransactionStatus.COMPLETED, today.atStartOfDay(), today.plusDays(1).atStartOfDay());
         if (withdrawnToday.add(amount).compareTo(settings.getWithdrawalDailyLimit()) > 0) {
             BigDecimal remaining = settings.getWithdrawalDailyLimit().subtract(withdrawnToday).max(BigDecimal.ZERO);
-            throw new ConflictException("This would go over the daily withdrawal limit of GHS "
+            throw new ConflictException(ErrorCode.DAILY_WITHDRAWAL_LIMIT_REACHED,
+                    "This would go over the daily withdrawal limit of GHS "
                     + ghs(settings.getWithdrawalDailyLimit()) + ". GHS " + ghs(remaining)
                     + " can still be withdrawn from this account today");
         }
@@ -276,7 +281,8 @@ public class MoneyMovementService {
         FinancialSettings settings = settingsService.current();
         if (from.getAvailableBalance().subtract(amount).compareTo(settings.getWithdrawalMinBalance()) < 0) {
             BigDecimal max = from.getAvailableBalance().subtract(settings.getWithdrawalMinBalance()).max(BigDecimal.ZERO);
-            throw new ConflictException("Insufficient balance: the source account must keep at least GHS "
+            throw new ConflictException(ErrorCode.INSUFFICIENT_BALANCE,
+                    "Insufficient balance: the source account must keep at least GHS "
                     + ghs(settings.getWithdrawalMinBalance()) + ". The most that can be transferred now is GHS " + ghs(max));
         }
 
@@ -302,7 +308,8 @@ public class MoneyMovementService {
     @Transactional(readOnly = true)
     public PagedModel<TransactionResponse> history(String accountNumber, int page, int size) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
-            throw new BadRequestException("page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
+            throw new BadRequestException(ErrorCode.PAGE_OUT_OF_RANGE,
+                    "page must be 0 or more and size between 1 and " + MAX_PAGE_SIZE);
         }
         MemberAccount account = findAccount(accountNumber);
         PageRequest pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
@@ -312,10 +319,10 @@ public class MoneyMovementService {
 
     private MemberAccount findAccount(String accountNumber) {
         if (accountNumber == null || accountNumber.isBlank()) {
-            throw new BadRequestException("Account number is required");
+            throw new BadRequestException(ErrorCode.ACCOUNT_NUMBER_REQUIRED, "Account number is required");
         }
         return memberAccountRepo.findWithMemberByAccountNumber(accountNumber.trim())
-                .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found"));
     }
 
     private boolean hasMadeFirstDeposit(MemberAccount account) {
@@ -326,19 +333,19 @@ public class MoneyMovementService {
     // Confirmed rule: a member's first transaction is always a deposit.
     private void requireFirstDepositMade(MemberAccount account, String message) {
         if (!hasMadeFirstDeposit(account)) {
-            throw new ConflictException(message);
+            throw new ConflictException(ErrorCode.FIRST_DEPOSIT_REQUIRED, message);
         }
     }
 
     private static void requireSavingsOrCurrent(MemberAccount account, String message) {
         if (account.getAccountType() != AccountType.SAVINGS && account.getAccountType() != AccountType.CURRENT) {
-            throw new BadRequestException(message);
+            throw new BadRequestException(ErrorCode.WRONG_ACCOUNT_FOR_PAYMENT_TYPE, message);
         }
     }
 
     private static void requireStaff(Staff staff) {
         if (staff == null) {
-            throw new UnauthorizedException("Authentication required");
+            throw new UnauthorizedException(ErrorCode.AUTHENTICATION_REQUIRED, "Authentication required");
         }
     }
 

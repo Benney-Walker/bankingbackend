@@ -3,6 +3,7 @@ package com.bynexlabs.bankingbackend.service;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.SessionEndReason;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
@@ -44,19 +45,21 @@ public class CollectorDeviceService {
     @Transactional
     public void requireRegisteredDevice(Staff collector, String deviceId) {
         if (deviceId == null || deviceId.isBlank()) {
-            throw new BadRequestException("deviceId is required to sign in to the collector app");
+            throw new BadRequestException(ErrorCode.DEVICE_ID_REQUIRED,
+                    "deviceId is required to sign in to the collector app");
         }
         String device = deviceId.trim();
         // Locked, so two phones signing in for the first time at once can't both register.
         Staff locked = staffRepo.lockById(collector.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Collector not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.COLLECTOR_NOT_FOUND, "Collector not found"));
         if (locked.getRegisteredDeviceId() == null) {
             staffRepo.registerDevice(locked.getId(), device, LocalDateTime.now(clock));
             auditLogService.record(AuditAction.COLLECTOR_DEVICE_REGISTERED, AuditTargetType.STAFF, locked.getStaffId(), null);
             return;
         }
         if (!locked.getRegisteredDeviceId().equals(device)) {
-            throw new ForbiddenException("This account is registered to another phone. "
+            throw new ForbiddenException(ErrorCode.OTHER_PHONE_REGISTERED,
+                    "This account is registered to another phone. "
                     + "Ask your branch's agent or an administrator to release it");
         }
     }
@@ -67,13 +70,14 @@ public class CollectorDeviceService {
         Staff collector = staffRepo.findByStaffId(collectorStaffId)
                 .filter(staff -> staff.getRoles() != null
                         && staff.getRoles().stream().anyMatch(role -> role.getRole() == Roles.COLLECTOR))
-                .orElseThrow(() -> new ResourceNotFoundException("Collector not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.COLLECTOR_NOT_FOUND, "Collector not found"));
         if (!releasedByAdmin && (releasedBy.getBranch() == null || collector.getBranch() == null
                 || !releasedBy.getBranch().getId().equals(collector.getBranch().getId()))) {
-            throw new ForbiddenException("This collector is from another branch");
+            throw new ForbiddenException(ErrorCode.COLLECTOR_NOT_IN_YOUR_BRANCH,
+                    "This collector is from another branch");
         }
         if (staffRepo.releaseDevice(collector.getId()) == 0) {
-            throw new ConflictException("This collector has no registered phone");
+            throw new ConflictException(ErrorCode.NO_REGISTERED_PHONE, "This collector has no registered phone");
         }
         sessionService.endAllSessions(collector.getId(), SessionEndReason.DEVICE_RELEASED);
         auditLogService.record(AuditAction.COLLECTOR_DEVICE_RELEASED, AuditTargetType.STAFF, collectorStaffId,

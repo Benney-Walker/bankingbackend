@@ -4,6 +4,7 @@ import com.bynexlabs.bankingbackend.DTO.auth.RefreshRequest;
 import com.bynexlabs.bankingbackend.DTO.auth.TokenResponse;
 import com.bynexlabs.bankingbackend.Utility.JwtUtility;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.models.Staff;
 import org.junit.jupiter.api.Test;
@@ -77,7 +78,8 @@ class AuthServiceTest {
     @Test
     void refreshFailuresFromTheSessionArePassedOn() {
         when(sessionService.rotate(eq("refresh-token"), any(), any()))
-                .thenThrow(new UnauthorizedException("Invalid or expired refresh token"));
+                .thenThrow(new UnauthorizedException(ErrorCode.INVALID_REFRESH_TOKEN,
+                        "Invalid or expired refresh token"));
 
         assertThatThrownBy(() -> authService.refreshStaffAccessToken(new RefreshRequest("refresh-token")))
                 .isInstanceOf(UnauthorizedException.class);
@@ -232,7 +234,8 @@ class AuthServiceTest {
     void collectorOnAnotherPhoneGetsNoTokens() {
         Staff collector = staffWithRoles("900110", Roles.COLLECTOR);
         when(staffService.getStaffDetails("900110")).thenReturn(collector);
-        org.mockito.Mockito.doThrow(new ForbiddenException("This account is registered to another phone."))
+        org.mockito.Mockito.doThrow(new ForbiddenException(ErrorCode.OTHER_PHONE_REGISTERED,
+                "This account is registered to another phone."))
                 .when(collectorDeviceService).requireRegisteredDevice(collector, "phone-1");
 
         assertThatThrownBy(() -> authService.collectorAuthentication(login("900110")))

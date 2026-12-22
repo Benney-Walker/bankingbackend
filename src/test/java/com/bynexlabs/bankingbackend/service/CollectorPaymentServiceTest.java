@@ -10,6 +10,7 @@ import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.CollectorPaymentType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
@@ -223,7 +224,8 @@ class CollectorPaymentServiceTest {
     // Owner decision 2026-11-23: any age, as long as its day hasn't been submitted.
     @Test
     void paymentCreatedBeforeTheLastSubmissionIsRefused() {
-        org.mockito.Mockito.doThrow(new ConflictException("This payment was recorded before your submission"))
+        org.mockito.Mockito.doThrow(new ConflictException(ErrorCode.PAYMENT_BEFORE_SUBMISSION,
+                "This payment was recorded before your submission"))
                 .when(submissionService).requireCreatedAfterLastSubmission(collector, PHONE_CREATED);
 
         assertThatThrownBy(() -> service.record(payment(CollectorPaymentType.SAVINGS, "1000000002", "20"), collector))
@@ -277,7 +279,8 @@ class CollectorPaymentServiceTest {
     // Owner decision 2026-11-23: no location near the payment's time, no payment.
     @Test
     void paymentsAreRefusedWithoutALocationNearTheirTime() {
-        org.mockito.Mockito.doThrow(new ConflictException("No location was recorded within 15 minutes of this payment"))
+        org.mockito.Mockito.doThrow(new ConflictException(ErrorCode.LOCATION_MISSING,
+                "No location was recorded within 15 minutes of this payment"))
                 .when(locationService).requireRecentLocation(eq(collector), any());
 
         assertThatThrownBy(() -> service.record(payment(CollectorPaymentType.SAVINGS, "1000000002", "20"), collector))
@@ -289,7 +292,8 @@ class CollectorPaymentServiceTest {
     // Owner decision 2026-11-15: submitting closes the day.
     @Test
     void paymentsAreRefusedOnceTheDayIsSubmitted() {
-        org.mockito.Mockito.doThrow(new ConflictException("You've submitted your collections for the day."))
+        org.mockito.Mockito.doThrow(new ConflictException(ErrorCode.COLLECTIONS_SUBMITTED,
+                "You've submitted your collections for the day."))
                 .when(submissionService).requireCanRecord(collector);
 
         assertThatThrownBy(() -> service.record(payment(CollectorPaymentType.SAVINGS, "1000000002", "20"), collector))

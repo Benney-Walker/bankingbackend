@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.PayloadTooLargeException;
 import org.springframework.web.multipart.MultipartFile;
@@ -31,10 +32,10 @@ public final class KycUploadRules {
     /** @return the detected image type; throws 400/413 if the file breaks the rules. */
     public static KycImageType validate(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new BadRequestException("The KYC document file is empty");
+            throw new BadRequestException(ErrorCode.KYC_DOCUMENT_EMPTY, "The KYC document file is empty");
         }
         if (file.getSize() > MAX_SIZE_BYTES) {
-            throw new PayloadTooLargeException(TOO_LARGE_MESSAGE);
+            throw new PayloadTooLargeException(ErrorCode.KYC_DOCUMENT_TOO_LARGE, TOO_LARGE_MESSAGE);
         }
 
         byte[] header = readHeader(file);
@@ -44,7 +45,8 @@ public final class KycUploadRules {
         if (startsWith(header, JPEG_SIGNATURE)) {
             return KycImageType.JPEG;
         }
-        throw new BadRequestException("The KYC document must be a JPEG or PNG image");
+        throw new BadRequestException(ErrorCode.KYC_DOCUMENT_WRONG_TYPE,
+                "The KYC document must be a JPEG or PNG image");
     }
 
     private static byte[] readHeader(MultipartFile file) {

@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
 import lombok.extern.slf4j.Slf4j;
@@ -41,12 +42,12 @@ public class ProvisioningKeyVerifier {
     /** Refuses the request unless provisioning is on and the presented key matches. */
     public void requireValidKey(String presentedKey) {
         if (!isEnabled()) {
-            throw new ResourceNotFoundException("Not found");
+            throw new ResourceNotFoundException(ErrorCode.PROVISIONING_DISABLED, "Not found");
         }
         if (presentedKey == null || !MessageDigest.isEqual(expectedKeyHash, sha256(presentedKey))) {
             // Never log the presented value: it may be a near-miss of the real key.
             log.warn("First-administrator provisioning refused: missing or wrong provisioning key");
-            throw new UnauthorizedException("Invalid provisioning key");
+            throw new UnauthorizedException(ErrorCode.INVALID_PROVISIONING_KEY, "Invalid provisioning key");
         }
     }
 

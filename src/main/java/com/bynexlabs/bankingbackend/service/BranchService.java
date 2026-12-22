@@ -6,6 +6,7 @@ import com.bynexlabs.bankingbackend.DTO.provisioning.BranchInfo;
 import com.bynexlabs.bankingbackend.Repository.BranchRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.models.Branch;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +29,7 @@ public class BranchService {
 
     public Branch getBranchDetails(UUID branchId){
         return branchRepo.findById(branchId).orElseThrow(()
-                -> new ConflictException("Branch information cannot be found"));
+                -> new ConflictException(ErrorCode.BRANCH_NOT_FOUND, "Branch information cannot be found"));
     }
 
     /** Every branch, by name: for choosing a branch when adding staff or registering a member. */
@@ -53,7 +54,7 @@ public class BranchService {
     @Transactional(propagation = Propagation.MANDATORY)
     public Branch createMainBranch(BranchInfo info) {
         if (branchRepo.existsByMainTrue()) {
-            throw new ConflictException("A main branch already exists");
+            throw new ConflictException(ErrorCode.MAIN_BRANCH_EXISTS, "A main branch already exists");
         }
 
         Branch branch = saveBranch(info.branchName(), info.location(), true);
@@ -71,7 +72,7 @@ public class BranchService {
         String trimmedName = name.trim().toUpperCase(Locale.ROOT);
         // The unique index in V48 is the final guard; this check gives a clear 409 in the usual case.
         if (branchRepo.existsByNameIgnoreCase(trimmedName)) {
-            throw new ConflictException("A branch with this name already exists");
+            throw new ConflictException(ErrorCode.BRANCH_NAME_TAKEN, "A branch with this name already exists");
         }
         Branch branch = Branch.builder()
                 .name(trimmedName)

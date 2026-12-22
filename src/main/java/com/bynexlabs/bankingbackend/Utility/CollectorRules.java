@@ -1,6 +1,7 @@
 package com.bynexlabs.bankingbackend.Utility;
 
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
@@ -27,35 +28,38 @@ public final class CollectorRules {
     public static void requireSameBranch(Staff collector, MemberAccount account) {
         if (collector.getBranch() == null || account.getMember().getBranch() == null
                 || !collector.getBranch().getId().equals(account.getMember().getBranch().getId())) {
-            throw new ForbiddenException("This member isn't in your branch");
+            throw new ForbiddenException(ErrorCode.MEMBER_NOT_IN_YOUR_BRANCH, "This member isn't in your branch");
         }
     }
 
     public static void requireActive(MemberAccount account) {
         if (account.getStatus() != AccountStatus.ACTIVE
                 || account.getMember().getMembershipStatus() != MembershipStatus.ACTIVE) {
-            throw new ConflictException("Account " + account.getAccountNumber() + " is not active");
+            throw new ConflictException(ErrorCode.ACCOUNT_NOT_ACTIVE,
+                    "Account " + account.getAccountNumber() + " is not active");
         }
     }
 
     /** A location point's phone time can't be in the future. */
     public static void requireValidRecordedAt(LocalDateTime recordedAt, LocalDateTime now) {
         if (recordedAt != null && recordedAt.isAfter(now.plus(DEVICE_CLOCK_TOLERANCE))) {
-            throw new BadRequestException("recordedAt can't be in the future");
+            throw new BadRequestException(ErrorCode.RECORDED_AT_IN_FUTURE, "recordedAt can't be in the future");
         }
     }
 
     /** The phone's createdAt and updatedAt: not in the future, and the edit not before the creation. */
     public static void requireValidPhoneTimes(LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime now) {
         if (createdAt == null || updatedAt == null) {
-            throw new BadRequestException("createdAt and updatedAt are required");
+            throw new BadRequestException(ErrorCode.PAYMENT_TIMES_REQUIRED, "createdAt and updatedAt are required");
         }
         LocalDateTime latest = now.plus(DEVICE_CLOCK_TOLERANCE);
         if (createdAt.isAfter(latest) || updatedAt.isAfter(latest)) {
-            throw new BadRequestException("createdAt and updatedAt can't be in the future. Check the phone's date and time");
+            throw new BadRequestException(ErrorCode.PAYMENT_TIMES_IN_FUTURE,
+                    "createdAt and updatedAt can't be in the future. Check the phone's date and time");
         }
         if (updatedAt.isBefore(createdAt)) {
-            throw new BadRequestException("updatedAt can't be before createdAt");
+            throw new BadRequestException(ErrorCode.PAYMENT_UPDATED_BEFORE_CREATED,
+                    "updatedAt can't be before createdAt");
         }
     }
 }

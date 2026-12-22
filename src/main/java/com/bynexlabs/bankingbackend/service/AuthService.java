@@ -5,6 +5,7 @@ import com.bynexlabs.bankingbackend.DTO.auth.LoginResponse;
 import com.bynexlabs.bankingbackend.DTO.auth.RefreshRequest;
 import com.bynexlabs.bankingbackend.DTO.auth.TokenResponse;
 import com.bynexlabs.bankingbackend.Utility.JwtUtility;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -51,7 +52,8 @@ public class AuthService {
     public ResponseEntity<?> staffAuthentication(LoginRequest loginRequest) {
         Staff staff = authenticate(loginRequest);
         if (isCollector(staff)) {
-            throw new ForbiddenException("Collectors sign in through the collector app");
+            throw new ForbiddenException(ErrorCode.COLLECTOR_MUST_USE_APP,
+                    "Collectors sign in through the collector app");
         }
         LoginResponse tokens = issueTokens(staff);
         loginAttemptService.signedIn(staff, "desktop app");
@@ -61,10 +63,11 @@ public class AuthService {
     public LoginResponse collectorAuthentication(LoginRequest loginRequest) {
         Staff staff = authenticate(loginRequest);
         if (!isCollector(staff)) {
-            throw new ForbiddenException("Only collector accounts can sign in here");
+            throw new ForbiddenException(ErrorCode.NOT_A_COLLECTOR_ACCOUNT, "Only collector accounts can sign in here");
         }
         if (collectorSubmissionService.isClosedForToday(staff.getId())) {
-            throw new ForbiddenException("Your collections for today have been approved. You can sign in again tomorrow");
+            throw new ForbiddenException(ErrorCode.COLLECTIONS_APPROVED_SIGN_IN_TOMORROW,
+                    "Your collections for today have been approved. You can sign in again tomorrow");
         }
         // Owner decision 2026-11-23: one registered phone per collector.
         collectorDeviceService.requireRegisteredDevice(staff, loginRequest.getDeviceId());

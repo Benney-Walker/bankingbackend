@@ -8,6 +8,7 @@ import com.bynexlabs.bankingbackend.Utility.JwtUtility;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.InternalServerError;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.SessionEndReason;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
@@ -57,7 +58,7 @@ public class PasswordResetService {
                 .orElse(null);
         if (staff == null) {
             log.info("Password reset requested for unknown or inactive staff ID {}", staffId);
-            throw new BadRequestException("Invalid staff Id or Inactive staff account");
+            throw new BadRequestException(ErrorCode.RESET_STAFF_INVALID, "Invalid staff Id or Inactive staff account");
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -66,7 +67,7 @@ public class PasswordResetService {
                 .orElseGet(() -> PasswordResetCode.builder().staff(staff).build());
         if (resetCode.getCreatedAt() != null && resetCode.getCreatedAt().plus(RESEND_COOLDOWN).isAfter(now)) {
             log.info("Password reset for staff {} requested again within the cooldown; no new code sent", staffId);
-            throw new ConflictException("Password can only be sent once in a minute");
+            throw new ConflictException(ErrorCode.RESET_CODE_TOO_SOON, "Password can only be sent once in a minute");
         }
 
         String code = String.format("%06d", RANDOM.nextInt(1_000_000));
@@ -80,7 +81,7 @@ public class PasswordResetService {
         if (sms == null || !sms.isSuccess()) {
             log.warn("Password reset SMS could not be sent for staff {}", staffId);
             resetCodeRepo.save(resetCode);
-            throw new InternalServerError("Could not send sms! Try again later.");
+            throw new InternalServerError(ErrorCode.SMS_SEND_FAILED, "Could not send sms! Try again later.");
         }
         resetCode.setSent(true);
         resetCodeRepo.save(resetCode);
@@ -91,13 +92,13 @@ public class PasswordResetService {
     public String confirmResetCode(String staffId, String code) {
         Staff staff = staffRepo.findByStaffId(staffId)
                 .filter(found -> found.getStaffStatus() == StaffStatus.ACTIVE)
-                .orElseThrow(() -> new BadRequestException(INVALID_CODE_MESSAGE));
+                .orElseThrow(() -> new BadRequestException(ErrorCode.INVALID_RESET_CODE, INVALID_CODE_MESSAGE));
         PasswordResetCode resetCode = resetCodeRepo.lockByStaffId(staff.getId())
-                .orElseThrow(() -> new BadRequestException(INVALID_CODE_MESSAGE));
+                .orElseThrow(() -> new BadRequestException(ErrorCode.INVALID_RESET_CODE, INVALID_CODE_MESSAGE));
 
         if (resetCode.getExpiresAt().isBefore(LocalDateTime.now())) {
             resetCodeRepo.delete(resetCode);
-            throw new BadRequestException(INVALID_CODE_MESSAGE);
+            throw new BadRequestException(ErrorCode.INVALID_RESET_CODE, INVALID_CODE_MESSAGE);
         }
 
         if (!passwordEncoder.matches(code, resetCode.getCodeHash())) {
@@ -108,7 +109,7 @@ public class PasswordResetService {
                 resetCode.setFailedAttempts(attempts);
                 resetCodeRepo.save(resetCode);
             }
-            throw new BadRequestException(INVALID_CODE_MESSAGE);
+            throw new BadRequestException(ErrorCode.INVALID_RESET_CODE, INVALID_CODE_MESSAGE);
         }
 
         resetCodeRepo.delete(resetCode);
@@ -122,18 +123,18 @@ public class PasswordResetService {
         String resetToken = newPassword.getResetToken();
 
         if (!jwtUtility.isResetToken(resetToken)) {
-            throw new UnauthorizedException("Invalid reset token");
+            throw new UnauthorizedException(ErrorCode.INVALID_RESET_TOKEN, "Invalid reset token");
         }
 
         String staffId = jwtUtility.extractUsername(resetToken);
         Staff staff = staffService.getStaffDetails(staffId);
 
         if (staff == null || staff.getStaffStatus() != StaffStatus.ACTIVE) {
-            throw new UnauthorizedException("Invalid or expired refresh token");
+            throw new UnauthorizedException(ErrorCode.INVALID_RESET_TOKEN, "Invalid or expired refresh token");
         }
 
         if (passwordEncoder.matches(newPassword.getNewPassword(), staff.getPassword())) {
-            throw new ConflictException("Password has already been used before");
+            throw new ConflictException(ErrorCode.PASSWORD_REUSED, "Password has already been used before");
         }
 
         String hashedPassword = passwordEncoder.encode(newPassword.getNewPassword());

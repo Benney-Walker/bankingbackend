@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.KycDocumentType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 
@@ -22,7 +23,8 @@ public final class IdNumberRules {
 
     public static void requireValidFormat(KycDocumentType documentType, String idNumber) {
         if (documentType == KycDocumentType.ECOWAS_CARD && !GHANA_CARD_PIN.matcher(idNumber).matches()) {
-            throw new BadRequestException("Ghana Card number must look like GHA-123456789-0");
+            throw new BadRequestException(ErrorCode.INVALID_GHANA_CARD_NUMBER,
+                    "Ghana Card number must look like GHA-123456789-0");
         }
     }
 }

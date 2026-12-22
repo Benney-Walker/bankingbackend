@@ -3,6 +3,7 @@ package com.bynexlabs.bankingbackend.service;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.models.Transaction;
 import lombok.RequiredArgsConstructor;
@@ -61,7 +62,8 @@ public class TransactionService {
                         || (transaction.getCounterpartyAccount() != null
                             && transaction.getCounterpartyAccount().getAccountNumber().equals(counterpartyAccountNumber)));
             if (!sameRequest) {
-                throw new ConflictException("This idempotency key was already used for a different transaction");
+                throw new ConflictException(ErrorCode.IDEMPOTENCY_KEY_REUSED,
+                        "This idempotency key was already used for a different transaction");
             }
         });
         return existing;
@@ -81,17 +83,19 @@ public class TransactionService {
         try {
             return transactionRepo.saveAndFlush(transaction);
         } catch (DataIntegrityViolationException e) {
-            throw new ConflictException("A transaction with this idempotency key is already being processed");
+            throw new ConflictException(ErrorCode.IDEMPOTENCY_KEY_IN_PROGRESS,
+                    "A transaction with this idempotency key is already being processed");
         }
     }
 
     public static String requireValidKey(String idempotencyKey) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            throw new BadRequestException("Idempotency key is required");
+            throw new BadRequestException(ErrorCode.IDEMPOTENCY_KEY_REQUIRED, "Idempotency key is required");
         }
         String key = idempotencyKey.trim();
         if (key.length() > 100) {
-            throw new BadRequestException("Idempotency key must be at most 100 characters");
+            throw new BadRequestException(ErrorCode.IDEMPOTENCY_KEY_TOO_LONG,
+                    "Idempotency key must be at most 100 characters");
         }
         return key;
     }

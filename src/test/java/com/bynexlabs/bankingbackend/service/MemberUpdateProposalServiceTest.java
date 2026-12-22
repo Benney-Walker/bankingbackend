@@ -9,6 +9,7 @@ import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
@@ -210,7 +211,8 @@ class MemberUpdateProposalServiceTest {
     void phoneTakenSinceTheProposalKeepsItWaiting() {
         MemberUpdateProposal proposal = pending(agent);
         when(memberService.updateMemberContact(eq(member.getId()), any()))
-                .thenThrow(new ConflictException("A member with this phone number already exists."));
+                .thenThrow(new ConflictException(ErrorCode.MEMBER_PHONE_TAKEN,
+                        "A member with this phone number already exists."));
 
         assertThatThrownBy(() -> service.approve(proposal.getId(), admin)).isInstanceOf(ConflictException.class);
         assertThat(proposal.getStatus()).isEqualTo(MemberUpdateStatus.PENDING);

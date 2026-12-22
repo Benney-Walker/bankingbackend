@@ -55,7 +55,7 @@ class AuthControllerTest {
         when(authService.collectorAuthentication(any())).thenReturn(LoginResponse.builder()
                 .staffName("ESI BOATENG").roles(List.of("COLLECTOR")).authToken("access").refreshToken("refresh").build());
 
-        mockMvc.perform(post("/api/auth/v1/collector-login")
+        mockMvc.perform(post("/api/v1/auth/collector/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"staffId\":\"900110\",\"password\":\"long-enough-1\"}"))
                 .andExpect(status().isOk())
@@ -65,7 +65,7 @@ class AuthControllerTest {
 
     @Test
     void loginWithoutPasswordIsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/auth/v1/collector-login")
+        mockMvc.perform(post("/api/v1/auth/collector/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"staffId\":\"900110\"}"))
                 .andExpect(status().isBadRequest());
@@ -76,7 +76,7 @@ class AuthControllerTest {
     void staffRefreshIsAPostReturningBothTokens() throws Exception {
         when(authService.refreshStaffAccessToken(any())).thenReturn(new TokenResponse("new-access-token", "next-refresh"));
 
-        mockMvc.perform(post("/api/auth/v1/refresh-staff-token")
+        mockMvc.perform(post("/api/v1/auth/staff/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"refresh-token\"}"))
                 .andExpect(status().isOk())
@@ -88,7 +88,7 @@ class AuthControllerTest {
     void collectorRefreshIsAPostReturningBothTokens() throws Exception {
         when(authService.refreshCollectorAccessToken(any())).thenReturn(new TokenResponse("new-collector-token", "next-refresh"));
 
-        mockMvc.perform(post("/api/auth/v1/refresh-collector-token")
+        mockMvc.perform(post("/api/v1/auth/collector/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"refresh-token\"}"))
                 .andExpect(status().isOk())
@@ -98,7 +98,7 @@ class AuthControllerTest {
 
     @Test
     void logoutIsANoContentPost() throws Exception {
-        mockMvc.perform(post("/api/auth/v1/logout")
+        mockMvc.perform(post("/api/v1/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"refresh-token\"}"))
                 .andExpect(status().isNoContent());
@@ -107,14 +107,14 @@ class AuthControllerTest {
 
     @Test
     void refreshDoesNotAcceptGet() throws Exception {
-        mockMvc.perform(get("/api/auth/v1/refresh-staff-token"))
+        mockMvc.perform(get("/api/v1/auth/staff/refresh"))
                 .andExpect(status().isMethodNotAllowed());
         verifyNoInteractions(authService);
     }
 
     @Test
     void refreshWithoutTokenIsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/auth/v1/refresh-collector-token")
+        mockMvc.perform(post("/api/v1/auth/collector/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
@@ -124,7 +124,7 @@ class AuthControllerTest {
 
     @Test
     void resetCodeRequestSendsTheCode() throws Exception {
-        mockMvc.perform(post("/api/auth/v1/password-reset/request-code")
+        mockMvc.perform(post("/api/v1/auth/password-reset-codes")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"staffId\":\"900100\"}"))
                 .andExpect(status().isOk())
@@ -134,7 +134,7 @@ class AuthControllerTest {
 
     @Test
     void resetCodeMustBeSixDigits() throws Exception {
-        mockMvc.perform(post("/api/auth/v1/password-reset/confirm-code")
+        mockMvc.perform(post("/api/v1/auth/password-reset-tokens")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"staffId\":\"900100\",\"code\":\"12ab\"}"))
                 .andExpect(status().isBadRequest())
@@ -144,7 +144,7 @@ class AuthControllerTest {
 
     @Test
     void newPasswordMustBeAtLeastEightCharacters() throws Exception {
-        mockMvc.perform(put("/api/auth/v1/password-reset/new-password")
+        mockMvc.perform(put("/api/v1/auth/password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"newPassword\":\"short7!\",\"resetToken\":\"token\"}"))
                 .andExpect(status().isBadRequest())

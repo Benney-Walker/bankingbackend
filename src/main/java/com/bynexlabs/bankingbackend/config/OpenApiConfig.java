@@ -22,8 +22,8 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("Credit Union Management API")
-                        .description("Staff API. Every endpoint except /api/auth/** needs an access token "
-                                + "from /api/auth/v1/login; each endpoint lists the roles allowed to call it.")
+                        .description("Staff API. Every endpoint except /api/v1/auth/** needs an access token "
+                                + "from /api/v1/auth/staff/login; each endpoint lists the roles allowed to call it.")
                         .version("v1"))
                 .components(new Components().addSecuritySchemes(BEARER_SCHEME, new SecurityScheme()
                         .type(SecurityScheme.Type.HTTP)

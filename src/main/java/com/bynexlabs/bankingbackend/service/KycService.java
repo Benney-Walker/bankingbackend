@@ -231,6 +231,9 @@ public class KycService {
      */
     @Transactional
     public ResponseEntity<?> rejectKycManually(UUID memberId, String reason, Staff staff) {
+        if (reason == null || reason.isBlank()) {
+            throw new BadRequestException(ErrorCode.REJECTION_REASON_REQUIRED, "A rejection reason is required");
+        }
         if (staff == null) {
             throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
                     "Staff account not found or inactive");

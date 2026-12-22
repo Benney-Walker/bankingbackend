@@ -20,30 +20,30 @@ import java.util.Map;
 
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping("/api/v1/auth")
 public class AuthController {
 
     private final AuthService authService;
 
     private final PasswordResetService passwordResetService;
 
-    @PostMapping("/v1/staff-login")
+    @PostMapping("/staff/login")
     public ResponseEntity<?> staffAuthentication(@Valid @RequestBody LoginRequest loginRequest) {
         return authService.staffAuthentication(loginRequest);
     }
 
-    @PostMapping("/v1/collector-login")
+    @PostMapping("/collector/login")
     public ResponseEntity<?> collectorAuthentication(@Valid @RequestBody LoginRequest loginRequest) {
 
         return ResponseEntity.ok(authService.collectorAuthentication(loginRequest));
     }
 
-    @PostMapping("/v1/refresh-staff-token")
+    @PostMapping("/staff/refresh")
     public ResponseEntity<?> refreshStaffToken(@Valid @RequestBody RefreshRequest refreshRequest) {
         return ResponseEntity.ok(authService.refreshStaffAccessToken(refreshRequest));
     }
 
-    @PostMapping("/v1/refresh-collector-token")
+    @PostMapping("/collector/refresh")
     public ResponseEntity<?> refreshCollectorToken(@Valid @RequestBody RefreshRequest refreshRequest) {
         return ResponseEntity.ok(authService.refreshCollectorAccessToken(refreshRequest));
     }
@@ -53,13 +53,13 @@ public class AuthController {
      * the session's refresh tokens stop working and its access tokens are refused at once.
      * Always 204, whether or not the token was known.
      */
-    @PostMapping("/v1/logout")
+    @PostMapping("/logout")
     public ResponseEntity<Void> logout(@Valid @RequestBody RefreshRequest refreshRequest) {
         authService.logout(refreshRequest);
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/v1/password-reset/request-code")
+    @PostMapping("/password-reset-codes")
     public ResponseEntity<?> requestPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
         passwordResetService.requestResetCode(request.getStaffId());
         return ResponseEntity.ok(Map.of(
@@ -67,13 +67,13 @@ public class AuthController {
         ));
     }
 
-    @PostMapping("/v1/password-reset/confirm-code")
+    @PostMapping("/password-reset-tokens")
     public ResponseEntity<?> confirmPasswordResetCode(@Valid @RequestBody PasswordResetCodeConfirm request) {
 
         return ResponseEntity.ok(passwordResetService.confirmResetCode(request.getStaffId(), request.getCode()));
     }
 
-    @PutMapping("/v1/password-reset/new-password")
+    @PutMapping("/password")
     public ResponseEntity<?> saveNewPassword(@Valid @RequestBody NewPassword newPassword) {
         passwordResetService.saveNewPassword(newPassword);
         return ResponseEntity.ok().build();

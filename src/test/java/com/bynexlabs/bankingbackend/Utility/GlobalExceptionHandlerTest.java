@@ -34,7 +34,7 @@ class GlobalExceptionHandlerTest {
         ErrorBodyFactory errorBodyFactory = new ErrorBodyFactory();
         errorBodyFactory.clock = Clock.fixed(NOW, ZoneOffset.UTC);
         handler = new GlobalExceptionHandler(errorBodyFactory);
-        request = new MockHttpServletRequest("POST", "/api/member/v1/add-member");
+        request = new MockHttpServletRequest("POST", "/api/v1/members");
     }
 
     private void assertStandardBody(ResponseEntity<Map<String, Object>> response, int status, String error, Object message) {
@@ -44,7 +44,7 @@ class GlobalExceptionHandlerTest {
         assertThat(body.get("status")).isEqualTo(status);
         assertThat(body.get("error")).isEqualTo(error);
         assertThat(body.get("message")).isEqualTo(message);
-        assertThat(body.get("path")).isEqualTo("/api/member/v1/add-member");
+        assertThat(body.get("path")).isEqualTo("/api/v1/members");
         // Owner decision 2026-12-22: UTC with Z.
         assertThat(body.get("timestamp")).isEqualTo("2026-12-22T09:30:00Z");
     }

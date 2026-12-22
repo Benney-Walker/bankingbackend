@@ -12,12 +12,12 @@ import java.util.List;
 /** Branches. ADMINISTRATOR and AGENT (SecurityConfig): agents need it to register members. */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/branch")
+@RequestMapping("/api/v1/branches")
 public class BranchController {
 
     private final BranchService branchService;
 
-    @GetMapping("/v1/all")
+    @GetMapping
     public List<BranchResponse> allBranches() {
         return branchService.listBranches();
     }

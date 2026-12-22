@@ -26,13 +26,13 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * The collector app's API. /api/collector/** is COLLECTOR-only (SecurityConfig); every action
+ * The collector app's API. /api/v1/collectors/me/** is COLLECTOR-only (SecurityConfig); every action
  * works on the signed-in collector's own branch and records. Collectors only take payments:
  * members withdraw at any branch's office (owner decision 2026-11-15).
  */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/collector")
+@RequestMapping("/api/v1/collectors/me")
 public class CollectorController {
 
     private final CollectorPaymentService paymentService;
@@ -44,7 +44,7 @@ public class CollectorController {
     private final AuthenticatedStaffProvider staffProvider;
 
     /** Members in the collector's branch with their savings and shares accounts, for the app's offline list. */
-    @GetMapping("/v1/members")
+    @GetMapping("/members")
     public List<CollectorMemberResponse> members() {
         return paymentService.members(staffProvider.getStaff());
     }
@@ -53,13 +53,13 @@ public class CollectorController {
      * A savings deposit or share purchase: `type` is SAVINGS or SHARES. Sent after the app's
      * 5-minute correction window with the phone's createdAt and updatedAt; applied on arrival.
      */
-    @PostMapping("/v1/payments")
+    @PostMapping("/payments")
     public CollectorPaymentResponse recordPayment(@Valid @RequestBody CollectorPaymentRequest request) {
         return paymentService.record(request, staffProvider.getStaff());
     }
 
     /** The collector's own payments for a day (default today) with totals. */
-    @GetMapping("/v1/payments")
+    @GetMapping("/payments")
     public CollectorDaySummary payments(@RequestParam(required = false)
                                         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return paymentService.daySummary(staffProvider.getStaff(), date);
@@ -69,7 +69,7 @@ public class CollectorController {
      * Location points from the phone: every 5 minutes and on each payment, offline ones in
      * batches when the connection returns (at most 500 a call). Re-sent points are stored once.
      */
-    @PostMapping("/v1/locations")
+    @PostMapping("/locations")
     public LocationBatchResponse recordLocations(@Valid @RequestBody LocationBatchRequest request) {
         return locationService.record(request, staffProvider.getStaff());
     }
@@ -79,13 +79,13 @@ public class CollectorController {
      * administrator to count and approve. No more payments can be recorded after this. Sending it
      * again while waiting returns the same submission.
      */
-    @PostMapping("/v1/submissions")
+    @PostMapping("/submissions")
     public CollectorSubmissionResponse submitDay() {
         return submissionService.submit(staffProvider.getStaff());
     }
 
     /** The collector's own submissions and their outcome, newest first. */
-    @GetMapping("/v1/submissions")
+    @GetMapping("/submissions")
     public PagedModel<CollectorSubmissionResponse> submissions(@RequestParam(defaultValue = "0") int page,
                                                                @RequestParam(defaultValue = "20") int size) {
         return submissionService.ownSubmissions(staffProvider.getStaff(), page, size);

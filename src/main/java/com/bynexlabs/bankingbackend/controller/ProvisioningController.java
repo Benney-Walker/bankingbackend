@@ -27,7 +27,7 @@ import static com.bynexlabs.bankingbackend.constant.StaticResources.PROVISIONING
  */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/provisioning")
+@RequestMapping("/api/v1/provisioning")
 public class ProvisioningController {
 
     private final ProvisioningKeyVerifier provisioningKeyVerifier;
@@ -38,7 +38,7 @@ public class ProvisioningController {
 
     private static final String PROVISIONING_KEY_HEADER = "X-Provisioning-Key";
 
-    @PostMapping("/v1/set-up-server")
+    @PostMapping("/setup")
     public ResponseEntity<ProvisioningResponse> provisionUnion(
             @RequestHeader(name = PROVISIONING_KEY_HEADER) String provisioningKey,
             @RequestHeader(name = PROVISIONING_JOB) String jobId,

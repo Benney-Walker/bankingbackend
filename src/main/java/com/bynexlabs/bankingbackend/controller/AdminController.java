@@ -1,11 +1,13 @@
 package com.bynexlabs.bankingbackend.controller;
 
 import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
-import com.bynexlabs.bankingbackend.DTO.member.KycRejectionRequest;
+import com.bynexlabs.bankingbackend.DTO.member.KycStatusRequest;
 import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateProposalResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateRequest;
+import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateStatusRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
+import com.bynexlabs.bankingbackend.constant.KycStatus;
 import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -16,13 +18,20 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/admin")
+@RequestMapping("/api/v1")
 public class AdminController {
 
     private final MemberService memberService;
@@ -34,47 +43,44 @@ public class AdminController {
     private final MemberUpdateProposalService memberUpdateProposalService;
 
     /** Proposed member updates by status (default PENDING), newest first. */
-    @GetMapping("/v1/member-update-requests")
+    @GetMapping("/member-update-requests")
     public PagedModel<MemberUpdateProposalResponse> listMemberUpdates(@RequestParam(required = false) MemberUpdateStatus status,
                                                                       @RequestParam(defaultValue = "0") int page,
                                                                       @RequestParam(defaultValue = "20") int size) {
         return memberUpdateProposalService.list(status, page, size);
     }
 
-    /** Applies the proposed change and texts the member. Administrators may review their own proposals. */
-    @PostMapping("/v1/member-update-requests/{requestId}/approve")
-    public MemberUpdateProposalResponse approveMemberUpdate(@PathVariable UUID requestId) {
-        return memberUpdateProposalService.approve(requestId, staffProvider.getStaff());
+    /**
+     * APPROVED applies the proposed change and texts the member (administrators may review their
+     * own proposals); REJECTED needs a reason, which the proposer sees.
+     */
+    @PatchMapping("/member-update-requests/{requestId}/status")
+    public MemberUpdateProposalResponse reviewMemberUpdate(@PathVariable UUID requestId,
+                                                           @Valid @RequestBody MemberUpdateStatusRequest request) {
+        Staff administrator = staffProvider.getStaff();
+        if (MemberUpdateStatus.valueOf(request.getStatus()) == MemberUpdateStatus.REJECTED) {
+            return memberUpdateProposalService.reject(requestId, request.getReason(), administrator);
+        }
+        return memberUpdateProposalService.approve(requestId, administrator);
     }
 
-    /** Rejects with a reason the proposer sees. */
-    @PostMapping("/v1/member-update-requests/{requestId}/reject")
-    public MemberUpdateProposalResponse rejectMemberUpdate(@PathVariable UUID requestId,
-                                                           @Valid @RequestBody KycRejectionRequest request) {
-        return memberUpdateProposalService.reject(requestId, request.getReason(), staffProvider.getStaff());
-    }
-
-    @PutMapping("/v1/update-member/{memberId}")
+    @PutMapping("/members/{memberId}")
     public MemberProfileResponse updateMember(@PathVariable UUID memberId,
                                               @Valid @RequestBody MemberUpdateRequest request) {
         return memberService.updateMemberContact(memberId, request);
     }
 
-    @PostMapping("/v1/manual-kyc-approval/{memberId}")
-    public ResponseEntity<?> approveKycInfo(@PathVariable UUID memberId) {
-
+    /** Manual KYC review: VERIFIED activates the member and accounts; REJECTED needs a reason. */
+    @PatchMapping("/members/{memberId}/kyc/status")
+    public ResponseEntity<?> reviewKyc(@PathVariable UUID memberId, @Valid @RequestBody KycStatusRequest request) {
         Staff staff = staffProvider.getStaff();
-
+        if (KycStatus.valueOf(request.getStatus()) == KycStatus.REJECTED) {
+            return kycService.rejectKycManually(memberId, request.getReason(), staff);
+        }
         return kycService.approveKycInfoManually(memberId, staff);
     }
 
-    @PostMapping("/v1/manual-kyc-rejection/{memberId}")
-    public ResponseEntity<?> rejectKycInfo(@PathVariable UUID memberId,
-                                           @Valid @RequestBody KycRejectionRequest request) {
-        return kycService.rejectKycManually(memberId, request.getReason(), staffProvider.getStaff());
-    }
-
-    @GetMapping("/v1/kyc-reviews")
+    @GetMapping("/kyc-reviews")
     public PagedModel<KycRecordResponse> listKycReviews(@RequestParam(required = false) String status,
                                                         @RequestParam(defaultValue = "0") int page,
                                                         @RequestParam(defaultValue = "20") int size) {
@@ -82,7 +88,7 @@ public class AdminController {
                 staffProvider.hasRole(Roles.MANAGER));
     }
 
-    @GetMapping("/v1/kyc-details/{memberId}")
+    @GetMapping("/members/{memberId}/kyc")
     public KycRecordResponse getKycRecord(@PathVariable UUID memberId) {
 
         return kycService.getKycRecord(memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.MANAGER));

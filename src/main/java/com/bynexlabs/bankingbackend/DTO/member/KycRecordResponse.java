@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /**
  * A KYC record as shown to reviewers. The document image itself is fetched separately
- * (GET /api/member/v1/kyc-document/{memberId}); its storage key is never exposed.
+ * (GET /api/v1/members/{memberId}/kyc-document); its storage key is never exposed.
  */
 @Data
 @Builder

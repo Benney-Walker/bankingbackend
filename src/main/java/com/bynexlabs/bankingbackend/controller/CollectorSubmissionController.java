@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.controller;
 
-import com.bynexlabs.bankingbackend.DTO.collector.ApproveSubmissionRequest;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorSubmissionResponse;
+import com.bynexlabs.bankingbackend.DTO.collector.SubmissionStatusRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.constant.CollectorSubmissionStatus;
 import com.bynexlabs.bankingbackend.constant.Roles;
@@ -10,8 +10,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -20,13 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 /**
- * Office side of collector daily submissions. Under /api/transaction, so ADMINISTRATOR and AGENT
- * (SecurityConfig). Agents see and approve only their own branch's collectors; administrators
+ * Office side of collector daily submissions, for managers and agents (the /api/v1/** rule in
+ * SecurityConfig). Agents see and approve only their own branch's collectors; administrators
  * every branch.
  */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/transaction/v1/collector-submissions")
+@RequestMapping("/api/v1/collector-submissions")
 public class CollectorSubmissionController {
 
     private final CollectorSubmissionService submissionService;
@@ -47,12 +47,13 @@ public class CollectorSubmissionController {
     }
 
     /**
-     * Approves with the cash counted. Moves it to Cash on Hand, records any surplus, and signs
-     * the collector out until tomorrow. Less than the expected cash is refused (409).
+     * APPROVED (the only status that can be set) with the cash counted. Moves it to Cash on Hand,
+     * records any surplus, and signs the collector out until tomorrow. Less than the expected cash
+     * is refused (409).
      */
-    @PostMapping("/{submissionId}/approve")
+    @PatchMapping("/{submissionId}/status")
     public CollectorSubmissionResponse approve(@PathVariable UUID submissionId,
-                                               @Valid @RequestBody ApproveSubmissionRequest request) {
+                                               @Valid @RequestBody SubmissionStatusRequest request) {
         return submissionService.approve(submissionId, request.getCountedAmount(), staffProvider.getStaff(),
                 isAdministrator());
     }

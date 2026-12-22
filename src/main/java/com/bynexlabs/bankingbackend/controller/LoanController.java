@@ -28,7 +28,7 @@ import java.util.UUID;
 
 /** Loans for administrators and agents (owner decisions 2026-11-24). Any branch's member. */
 @RestController
-@RequestMapping("/api/loan")
+@RequestMapping("/api/v1")
 @RequiredArgsConstructor
 public class LoanController {
 
@@ -41,20 +41,20 @@ public class LoanController {
     private final LoanService loanService;
 
     /** Loan products: agents see active ones, administrators all. */
-    @GetMapping("/v1/products")
+    @GetMapping("/loan-products")
     public List<LoanProductResponse> products() {
         return productService.list(staffProvider.hasRole(Roles.MANAGER));
     }
 
     /** Applies for a loan for a member; an administrator then approves or rejects it. */
-    @PostMapping("/v1/applications")
+    @PostMapping("/loan-applications")
     @ResponseStatus(HttpStatus.CREATED)
     public LoanApplicationResponse apply(@Valid @RequestBody LoanApplicationRequest request) {
         return applicationService.apply(request, staffProvider.getStaff());
     }
 
     /** Applications, newest first: by member, or by status (all when neither is given). */
-    @GetMapping("/v1/applications")
+    @GetMapping("/loan-applications")
     public PagedModel<LoanApplicationResponse> applications(@RequestParam(required = false) ApplicationStatus status,
                                                             @RequestParam(required = false) UUID memberId,
                                                             @RequestParam(defaultValue = "0") int page,
@@ -62,19 +62,19 @@ public class LoanController {
         return applicationService.list(status, memberId, page, size);
     }
 
-    @GetMapping("/v1/applications/{applicationId}")
+    @GetMapping("/loan-applications/{applicationId}")
     public LoanApplicationResponse application(@PathVariable UUID applicationId) {
         return applicationService.get(applicationId);
     }
 
     /** A member's loans, newest first, with paid, outstanding and overdue totals. */
-    @GetMapping("/v1/members/{memberId}/loans")
+    @GetMapping("/members/{memberId}/loans")
     public List<LoanResponse> memberLoans(@PathVariable UUID memberId) {
         return loanService.forMember(memberId);
     }
 
     /** One loan with its monthly installments. */
-    @GetMapping("/v1/loans/{loanId}")
+    @GetMapping("/loans/{loanId}")
     public LoanResponse loan(@PathVariable UUID loanId) {
         return loanService.get(loanId);
     }

@@ -13,6 +13,7 @@ import com.bynexlabs.bankingbackend.exception.ForbiddenException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.KycDocumentType;
 import com.bynexlabs.bankingbackend.constant.KycStatus;
 import com.bynexlabs.bankingbackend.constant.VerificationMethod;
@@ -490,5 +491,15 @@ class KycServiceTest {
         verifyNoInteractions(memberAccountService);
         verify(auditLogService).recordAs("900100", AuditAction.KYC_REJECTED, AuditTargetType.MEMBER, memberId,
                 "Reason: Photo is blurry; date of birth unreadable");
+    }
+
+    // Owner decision 2026-12-22: the merged PATCH .../kyc/status needs a reason only for REJECTED.
+    @Test
+    void manualRejectionWithoutAReasonIsRefusedBeforeAnythingChanges() {
+        assertThatThrownBy(() -> kycService.rejectKycManually(memberId, " ", admin))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("A rejection reason is required")
+                .extracting("code").isEqualTo(ErrorCode.REJECTION_REASON_REQUIRED);
+        verifyNoInteractions(kycRepository, auditLogService);
     }
 }

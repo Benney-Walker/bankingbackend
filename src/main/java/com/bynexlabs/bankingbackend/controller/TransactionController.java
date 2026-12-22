@@ -27,13 +27,13 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 
 /**
- * Money movements at the office. Access (ADMINISTRATOR and AGENT) is set for /api/transaction/**
- * in SecurityConfig. Every POST needs an idempotencyKey: re-sending the same request with the
+ * Money movements at the office, for managers and agents (the /api/v1/** rule in
+ * SecurityConfig). Every POST needs an idempotencyKey: re-sending the same request with the
  * same key returns the recorded transaction instead of moving the money again.
  */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/transaction")
+@RequestMapping("/api/v1")
 public class TransactionController {
 
     private final MoneyMovementService moneyMovementService;
@@ -42,32 +42,32 @@ public class TransactionController {
 
     private final AuthenticatedStaffProvider staffProvider;
 
-    @PostMapping("/v1/deposit")
+    @PostMapping("/deposits")
     public TransactionResponse deposit(@Valid @RequestBody TransactionRequest request) {
         return moneyMovementService.deposit(request, staffProvider.getStaff());
     }
 
-    @PostMapping("/v1/share-purchase")
+    @PostMapping("/share-purchases")
     public TransactionResponse purchaseShares(@Valid @RequestBody TransactionRequest request) {
         return moneyMovementService.purchaseShares(request, staffProvider.getStaff());
     }
 
-    @PostMapping("/v1/withdrawal")
+    @PostMapping("/withdrawals")
     public TransactionResponse withdraw(@Valid @RequestBody TransactionRequest request) {
         return moneyMovementService.withdraw(request, staffProvider.getStaff());
     }
 
-    @PostMapping("/v1/transfer")
+    @PostMapping("/transfers")
     public TransactionResponse transfer(@Valid @RequestBody TransferRequest request) {
         return moneyMovementService.transfer(request, staffProvider.getStaff());
     }
 
-    @GetMapping("/v1/account/{accountNumber}")
+    @GetMapping("/accounts/{accountNumber}")
     public AccountBalanceResponse getAccount(@PathVariable String accountNumber) {
         return moneyMovementService.getAccount(accountNumber);
     }
 
-    @GetMapping("/v1/history/{accountNumber}")
+    @GetMapping("/accounts/{accountNumber}/transactions")
     public PagedModel<TransactionResponse> history(@PathVariable String accountNumber,
                                                    @RequestParam(defaultValue = "0") int page,
                                                    @RequestParam(defaultValue = "20") int size) {
@@ -78,7 +78,7 @@ public class TransactionController {
      * Account statement as a PDF for the dates from..to (inclusive, any range). Administrators
      * for any member, agents for their own branch's members (403 otherwise). Recorded in the audit log.
      */
-    @GetMapping("/v1/statement/{accountNumber}")
+    @GetMapping("/accounts/{accountNumber}/statement")
     public ResponseEntity<byte[]> statement(@PathVariable String accountNumber,
                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {

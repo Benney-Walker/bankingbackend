@@ -16,12 +16,12 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Office view of collector locations. Under /api/transaction, so ADMINISTRATOR and AGENT
- * (SecurityConfig). Agents see their own branch's collectors; administrators all.
+ * Office view of collector locations, for managers and agents (the /api/v1/** rule in
+ * SecurityConfig). Agents see their own branch's collectors; administrators all.
  */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/transaction/v1/collector-locations")
+@RequestMapping("/api/v1/collectors")
 public class CollectorLocationController {
 
     private final CollectorLocationService locationService;
@@ -29,7 +29,7 @@ public class CollectorLocationController {
     private final AuthenticatedStaffProvider staffProvider;
 
     /** A collector's points for a day (default today), in time order, with payments placed on them. */
-    @GetMapping("/{collectorStaffId}")
+    @GetMapping("/{collectorStaffId}/locations")
     public List<LocationPointResponse> trail(@PathVariable String collectorStaffId,
                                              @RequestParam(required = false)
                                              @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {

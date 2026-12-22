@@ -26,7 +26,7 @@ import java.util.UUID;
  * Administrators: every branch, or one with branchId. Agents: their own branch only.
  */
 @RestController
-@RequestMapping("/api/report")
+@RequestMapping("/api/v1/reports")
 @RequiredArgsConstructor
 public class ReportController {
 
@@ -36,21 +36,21 @@ public class ReportController {
 
     private final ReportPdf reportPdf;
 
-    @GetMapping("/v1/transactions")
+    @GetMapping("/transactions")
     public TransactionReport transactions(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                           @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                           @RequestParam(required = false) UUID branchId) {
         return reportService.transactions(from, to, branchId, staffProvider.getStaff(), isAdmin());
     }
 
-    @GetMapping("/v1/transactions/pdf")
+    @GetMapping("/transactions/pdf")
     public ResponseEntity<byte[]> transactionsPdf(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                                   @RequestParam(required = false) UUID branchId) {
         return pdf(reportPdf.transactions(transactions(from, to, branchId)), "transactions-" + from + "-" + to);
     }
 
-    @GetMapping("/v1/collector-collections")
+    @GetMapping("/collector-collections")
     public CollectorCollectionsReport collectorCollections(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -58,7 +58,7 @@ public class ReportController {
         return reportService.collectorCollections(from, to, branchId, staffProvider.getStaff(), isAdmin());
     }
 
-    @GetMapping("/v1/collector-collections/pdf")
+    @GetMapping("/collector-collections/pdf")
     public ResponseEntity<byte[]> collectorCollectionsPdf(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -68,12 +68,12 @@ public class ReportController {
     }
 
     /** Loans being repaid now. */
-    @GetMapping("/v1/loan-portfolio")
+    @GetMapping("/loan-portfolio")
     public LoanPortfolioReport loanPortfolio(@RequestParam(required = false) UUID branchId) {
         return reportService.loanPortfolio(branchId, staffProvider.getStaff(), isAdmin());
     }
 
-    @GetMapping("/v1/loan-portfolio/pdf")
+    @GetMapping("/loan-portfolio/pdf")
     public ResponseEntity<byte[]> loanPortfolioPdf(@RequestParam(required = false) UUID branchId) {
         return pdf(reportPdf.loanPortfolio(loanPortfolio(branchId)), "loan-portfolio-" + LocalDate.now());
     }

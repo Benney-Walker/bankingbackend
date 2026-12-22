@@ -7,15 +7,15 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** General ledger reports. Under /api/admin, so ADMINISTRATOR only (SecurityConfig). */
+/** General ledger reports. MANAGER only (/api/v1/ledger/** in SecurityConfig). */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/admin/ledger")
+@RequestMapping("/api/v1/ledger")
 public class LedgerController {
 
     private final LedgerService ledgerService;
 
-    @GetMapping("/v1/trial-balance")
+    @GetMapping("/trial-balance")
     public TrialBalanceResponse trialBalance() {
         return ledgerService.trialBalance();
     }

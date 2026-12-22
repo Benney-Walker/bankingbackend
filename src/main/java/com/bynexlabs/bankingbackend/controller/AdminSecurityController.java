@@ -12,7 +12,7 @@ import org.springframework.data.web.PagedModel;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,7 +21,7 @@ import java.time.Instant;
 
 /** Audit log reading and account unlocking, ADMINISTRATOR only (owner decisions 2026-11-24). */
 @RestController
-@RequestMapping("/api/admin")
+@RequestMapping("/api/v1")
 @RequiredArgsConstructor
 public class AdminSecurityController {
 
@@ -35,7 +35,7 @@ public class AdminSecurityController {
      * Audit log entries, newest first. Every filter is optional: from/to are instants
      * (e.g. 2026-11-24T00:00:00Z), to exclusive.
      */
-    @GetMapping("/v1/audit-log")
+    @GetMapping("/audit-log-entries")
     public PagedModel<AuditLogEntryResponse> auditLog(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
@@ -49,7 +49,7 @@ public class AdminSecurityController {
     }
 
     /** Unlocks an account locked after 5 wrong passwords. 409 if it isn't locked. */
-    @PostMapping("/v1/staff/{staffId}/unlock")
+    @DeleteMapping("/staff/{staffId}/lock")
     public StaffResponse unlock(@PathVariable String staffId) {
         return loginAttemptService.unlock(staffId, staffProvider.getStaffId());
     }

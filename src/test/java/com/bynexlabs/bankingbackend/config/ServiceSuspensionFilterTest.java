@@ -35,14 +35,14 @@ class ServiceSuspensionFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
-        filter().doFilter(new MockHttpServletRequest("POST", "/api/auth/v1/staff-login"), response, chain);
+        filter().doFilter(new MockHttpServletRequest("POST", "/api/v1/auth/staff/login"), response, chain);
 
         assertThat(response.getStatus()).isEqualTo(HTTP_FORBIDDEN);
         assertThat(chain.getRequest()).isNull();
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("code").asString()).isEqualTo("SERVICE_SUSPENDED");
         assertThat(body.get("message").asString()).isEqualTo(ServiceSuspensionFilter.SUSPENDED_MESSAGE);
-        assertThat(body.get("path").asString()).isEqualTo("/api/auth/v1/staff-login");
+        assertThat(body.get("path").asString()).isEqualTo("/api/v1/auth/staff/login");
         assertThat(body.get("status").asInt()).isEqualTo(HTTP_FORBIDDEN);
         assertThat(body.get("error").asString()).isEqualTo("Forbidden");
         assertThat(body.get("timestamp").asString()).endsWith("Z");
@@ -53,7 +53,7 @@ class ServiceSuspensionFilterTest {
         when(serviceStatusService.isSuspended()).thenReturn(false);
         MockFilterChain chain = new MockFilterChain();
 
-        filter().doFilter(new MockHttpServletRequest("GET", "/api/member/v1/members"), new MockHttpServletResponse(), chain);
+        filter().doFilter(new MockHttpServletRequest("GET", "/api/v1/members"), new MockHttpServletResponse(), chain);
 
         assertThat(chain.getRequest()).isNotNull();
     }

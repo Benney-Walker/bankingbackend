@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -33,6 +34,12 @@ import java.util.List;
 @EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
+
+    private static final String MANAGER = Roles.MANAGER.name();
+
+    private static final String AGENT = Roles.AGENT.name();
+
+    private static final String COLLECTOR = Roles.COLLECTOR.name();
 
     static final String[] API_DOCS_PATHS = {"/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**"};
 
@@ -81,38 +88,40 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/v1/auth/**").permitAll()
                         // Called by the company backend, which has no staff token: manager provisioning,
                         // guarded by the provisioning API key (ProvisioningKeyVerifier); and service
                         // status, authenticated by its Ed25519 signature (contract C.2.2).
-                        .requestMatchers("/api/provisioning/**").permitAll()
+                        .requestMatchers("/api/v1/provisioning/**").permitAll()
                         // API docs: served only when API_DOCS_ENABLED=true (otherwise 404).
                         .requestMatchers(API_DOCS_PATHS).permitAll()
-                        // Actuator exposes internal details: administrators only (owner decision 2026-11-07).
+                        // Actuator exposes internal details: managers only (owner decision 2026-11-07).
                         // Keep in step with management.endpoints.web.base-path. The one exception (owner,
                         // 2026-11-24, recommended option): the host's health check (Railway) needs the
-                        // status without a token. Only UP/DOWN is shown; details stay admin-only
+                        // status without a token. Only UP/DOWN is shown; details stay manager-only
                         // (management.endpoint.health.roles).
                         .requestMatchers("/actuator/health").permitAll()
-                        .requestMatchers("/actuator/**").hasAuthority(Roles.MANAGER.name())
-                        .requestMatchers("/api/admin/**").hasAuthority(Roles.MANAGER.name())
-                        .requestMatchers("/api/member/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
-                        // Branch list for add-staff and member registration (owner decision 2026-11-15).
-                        .requestMatchers("/api/branch/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
-                        // Only administrators create staff, collectors included (owner decision 2026-11-14).
-                        // Must come before the /api/staff/** rule, which would otherwise match first.
-                        .requestMatchers("/api/staff/v1/add-staff").hasAuthority(Roles.MANAGER.name())
-                        .requestMatchers("/api/staff/**").hasAnyAuthority(Roles.AGENT.name(), Roles.MANAGER.name())
-                        // Office money movements (owner decision 2026-11-14): administrators and agents.
-                        // Collectors will record through their own flow later.
-                        .requestMatchers("/api/transaction/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
-                        // Loans (owner decisions 2026-11-24): agents and admins apply and read;
-                        // product changes and approvals are under /api/admin.
-                        .requestMatchers("/api/loan/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
-                        // Reports (owner decisions 2026-11-24): administrators all branches, agents their own.
-                        .requestMatchers("/api/report/**").hasAnyAuthority(Roles.MANAGER.name(), Roles.AGENT.name())
+                        .requestMatchers("/actuator/**").hasAuthority(MANAGER)
                         // The collector app (owner decision 2026-11-14): collector accounts only.
-                        .requestMatchers("/api/collector/**").hasAuthority(Roles.COLLECTOR.name())
+                        .requestMatchers("/api/v1/collectors/me/**").hasAuthority(COLLECTOR)
+                        // Manager-only actions (owner decisions 2026-11-14 to 2026-12-22), by path and
+                        // method where the same path is open to agents for reading.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/branches").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/staff").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/staff/*/lock").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/members/*").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/members/*/kyc").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/members/*/kyc/status").hasAuthority(MANAGER)
+                        .requestMatchers("/api/v1/kyc-reviews/**").hasAuthority(MANAGER)
+                        .requestMatchers("/api/v1/member-update-requests/**").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/loan-products").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/loan-products/*").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/loan-applications/*/status").hasAuthority(MANAGER)
+                        .requestMatchers("/api/v1/audit-log-entries/**").hasAuthority(MANAGER)
+                        .requestMatchers("/api/v1/ledger/**").hasAuthority(MANAGER)
+                        // Everything else in the office apps: managers and agents. Services narrow
+                        // agents to their own branch where the owner decided so.
+                        .requestMatchers("/api/v1/**").hasAnyAuthority(MANAGER, AGENT)
                         .anyRequest().authenticated()
                 ).sessionManagement( session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)

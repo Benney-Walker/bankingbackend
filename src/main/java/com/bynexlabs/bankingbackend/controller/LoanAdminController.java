@@ -1,16 +1,18 @@
 package com.bynexlabs.bankingbackend.controller;
 
-import com.bynexlabs.bankingbackend.DTO.member.KycRejectionRequest;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationResponse;
-import com.bynexlabs.bankingbackend.DTO.loan.LoanApprovalRequest;
+import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationStatusRequest;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanProductRequest;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanProductResponse;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
+import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
+import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.LoanApplicationService;
 import com.bynexlabs.bankingbackend.service.LoanProductService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -23,7 +25,7 @@ import java.util.UUID;
 
 /** Loan administration, ADMINISTRATOR only (owner decisions 2026-11-24). */
 @RestController
-@RequestMapping("/api/admin")
+@RequestMapping("/api/v1")
 @RequiredArgsConstructor
 public class LoanAdminController {
 
@@ -33,32 +35,29 @@ public class LoanAdminController {
 
     private final LoanApplicationService applicationService;
 
-    @PostMapping("/v1/loan-products")
+    @PostMapping("/loan-products")
     @ResponseStatus(HttpStatus.CREATED)
     public LoanProductResponse createProduct(@Valid @RequestBody LoanProductRequest request) {
         return productService.create(request, staffProvider.getStaffId());
     }
 
     /** Replaces a product's terms, including switching it off (active false). */
-    @PutMapping("/v1/loan-products/{productId}")
+    @PutMapping("/loan-products/{productId}")
     public LoanProductResponse updateProduct(@PathVariable Integer productId, @Valid @RequestBody LoanProductRequest request) {
         return productService.update(productId, request, staffProvider.getStaffId());
     }
 
     /**
-     * Approves, optionally a lower amount, and pays the loan into the member's account at once.
-     * Body optional. Administrators may approve an application they entered.
+     * APPROVED approves, optionally a lower amount, and pays the loan into the member's account at
+     * once; managers may approve an application they entered. REJECTED needs a reason.
      */
-    @PostMapping("/v1/loan-applications/{applicationId}/approve")
-    public LoanApplicationResponse approve(@PathVariable UUID applicationId,
-                                           @Valid @RequestBody(required = false) LoanApprovalRequest request) {
-        return applicationService.approve(applicationId, request == null ? null : request.getApprovedAmount(),
-                staffProvider.getStaff());
-    }
-
-    /** Rejects with a reason. */
-    @PostMapping("/v1/loan-applications/{applicationId}/reject")
-    public LoanApplicationResponse reject(@PathVariable UUID applicationId, @Valid @RequestBody KycRejectionRequest request) {
-        return applicationService.reject(applicationId, request.getReason(), staffProvider.getStaff());
+    @PatchMapping("/loan-applications/{applicationId}/status")
+    public LoanApplicationResponse review(@PathVariable UUID applicationId,
+                                          @Valid @RequestBody LoanApplicationStatusRequest request) {
+        Staff manager = staffProvider.getStaff();
+        if (ApplicationStatus.valueOf(request.getStatus()) == ApplicationStatus.REJECTED) {
+            return applicationService.reject(applicationId, request.getReason(), manager);
+        }
+        return applicationService.approve(applicationId, request.getApprovedAmount(), manager);
     }
 }

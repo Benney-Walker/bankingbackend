@@ -12,15 +12,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Branch changes. ADMINISTRATOR only, through the /api/admin/** rule in SecurityConfig. */
+/** Branch changes. MANAGER only: POST /api/v1/branches in SecurityConfig. */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping("/api/admin")
+@RequestMapping("/api/v1/branches")
 public class BranchAdminController {
 
     private final BranchService branchService;
 
-    @PostMapping("/v1/branches")
+    @PostMapping
     public ResponseEntity<BranchResponse> createBranch(@Valid @RequestBody BranchCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(branchService.createBranch(request));
     }

@@ -26,7 +26,7 @@ import java.io.IOException;
  */
 public class ServiceSuspensionFilter extends OncePerRequestFilter {
 
-    static final String SERVICE_STATUS_PATH = "/api/provisioning/v1/service-status";
+    static final String SERVICE_STATUS_PATH = "/api/v1/provisioning/service-status";
 
     static final String SUSPENDED_MESSAGE = "This credit union's service is suspended. Contact Bynex Labs.";
 

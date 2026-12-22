@@ -55,7 +55,7 @@ class JwtAuthenticationFilterTest {
     }
 
     private void runFilterWithToken() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/member/v1/add-member");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/members");
         request.addHeader("Authorization", "Bearer " + TOKEN);
         filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
     }

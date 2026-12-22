@@ -45,7 +45,7 @@ class SecurityErrorResponsesTest {
         ErrorBodyFactory errorBodyFactory = new ErrorBodyFactory();
         errorBodyFactory.clock = Clock.fixed(NOW, ZoneOffset.UTC);
         responder = new JsonErrorResponder(JSON, errorBodyFactory);
-        request = new MockHttpServletRequest("GET", "/api/staff/v1/me");
+        request = new MockHttpServletRequest("GET", "/api/v1/staff/me");
     }
 
     // The exception text never reaches the client, so a quote in it can't break the JSON either.
@@ -62,7 +62,7 @@ class SecurityErrorResponsesTest {
         assertThat(body.get("status").asInt()).isEqualTo(HTTP_UNAUTHORIZED);
         assertThat(body.get("error").asString()).isEqualTo("Unauthorized");
         assertThat(body.get("message").asString()).isEqualTo(CustomAuthEntryPoint.SIGN_IN_REQUIRED_MESSAGE);
-        assertThat(body.get("path").asString()).isEqualTo("/api/staff/v1/me");
+        assertThat(body.get("path").asString()).isEqualTo("/api/v1/staff/me");
         assertThat(body.get("code").asString()).isEqualTo("SIGN_IN_REQUIRED");
     }
 

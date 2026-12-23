@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.constant;
 
-/** What a collector's payment is for */
+/** What a collector's payment is for: a savings deposit or a share purchase. */
 public enum CollectorPaymentType {
-    a savings deposit or a share purchase.:SAVINGS,
+    SAVINGS,
     SHARES
 }

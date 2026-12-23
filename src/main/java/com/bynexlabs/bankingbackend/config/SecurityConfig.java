@@ -58,8 +58,10 @@ public class SecurityConfig {
     @Value("${app.cors.allowed-origins}")
     private List<String> allowedOrigins;
 
+    // Static, so StaffService can get the encoder without creating this class first: this class
+    // needs JwtAuthenticationFilter, which needs StaffService, and Spring refuses the cycle.
     @Bean
-    public BCryptPasswordEncoder passwordEncoder() {
+    public static BCryptPasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 

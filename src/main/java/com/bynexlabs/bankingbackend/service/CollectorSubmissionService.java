@@ -95,7 +95,7 @@ public class CollectorSubmissionService {
         }
 
         // Payments are applied on arrival (2026-11-23). Only a payment saved under the old
-        // 10-minute window can still be PENDING; CollectorPaymentFinalizer applies it within a minute.
+        // 10-minute window can still be PENDING; ScheduledJobs applies it within a minute.
         if (!transactionRepo.findPendingCollectorPayments(locked.getId()).isEmpty()) {
             throw new ConflictException(ErrorCode.PAYMENTS_STILL_APPLYING,
                     "Some of your payments are still being applied. Try again in a minute");

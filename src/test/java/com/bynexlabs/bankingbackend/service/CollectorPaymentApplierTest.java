@@ -24,14 +24,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -139,22 +136,5 @@ class CollectorPaymentApplierTest {
         applier.finaliseDue(id);
 
         verifyNoInteractions(accountLockService);
-    }
-
-    // Clean-up for payments saved PENDING under the old 10-minute window: any age is applied now.
-    @Test
-    void finaliserAppliesEveryDuePaymentAndCarriesOnAfterAFailure() {
-        CollectorPaymentApplier mockApplier = mock(CollectorPaymentApplier.class);
-        CollectorPaymentFinalizer finalizer = new CollectorPaymentFinalizer(transactionRepo, mockApplier);
-        finalizer.clock = Clock.fixed(NOW.atZone(ACCRA).toInstant(), ACCRA);
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
-        when(transactionRepo.findDuePendingCollectorPayments(NOW, 100)).thenReturn(List.of(first, second));
-        doThrow(new IllegalStateException("ledger broken")).when(mockApplier).finaliseDue(first);
-
-        finalizer.finaliseDuePayments();
-
-        verify(mockApplier).finaliseDue(first);
-        verify(mockApplier).finaliseDue(second);
     }
 }

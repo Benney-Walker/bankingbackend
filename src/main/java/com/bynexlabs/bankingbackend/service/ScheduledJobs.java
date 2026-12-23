@@ -14,9 +14,11 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Everything that runs on a timer. Each job only finds the work and hands every item to another
- * service, so each item runs in that service's own transaction and one failure never stops the
- * rest (a method called on this class itself would bypass that transaction).
+ * Scheduled jobs that work through many items. Each job only finds the work and hands every item
+ * to another service, so each item runs in that service's own transaction and one failure never
+ * stops the rest (a method called on this class itself would bypass that transaction). One-query
+ * housekeeping stays next to its data: old refresh tokens (SessionService), old location points
+ * (CollectorLocationService) and the outbox retry (OutboxPublisher).
  */
 @Slf4j
 @Component

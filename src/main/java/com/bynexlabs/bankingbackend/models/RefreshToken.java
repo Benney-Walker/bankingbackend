@@ -16,6 +16,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -48,6 +50,8 @@ public class RefreshToken {
     @Column(name = "parent_id", updatable = false)
     private UUID parentId;
 
+    // The column is CHAR(64) (V39); without this Hibernate expects VARCHAR and the app won't start.
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "token_hash", nullable = false, updatable = false, length = 64)
     private String tokenHash;
 

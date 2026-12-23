@@ -1,7 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
 import com.bynexlabs.bankingbackend.DTO.servicestatus.ServiceStatusCommandClaims;
-import com.bynexlabs.bankingbackend.DTO.servicestatus.ServiceStatusCommandHeader;
 import com.bynexlabs.bankingbackend.DTO.servicestatus.VerifiedServiceStatusCommand;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.ServiceStatus;
@@ -12,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -41,6 +41,8 @@ import java.util.List;
 @Slf4j
 @Component
 public class ServiceStatusCommandVerifier {
+
+    private static final String ALGORITHM_HEADER = "alg";
 
     static final String EXPECTED_ALGORITHM = "EdDSA";
 
@@ -103,7 +105,7 @@ public class ServiceStatusCommandVerifier {
             throw new ResourceNotFoundException(ErrorCode.SERVICE_STATUS_DISABLED, "Not found");
         }
         String[] parts = splitCompact(compactCommand);
-        ServiceStatusCommandHeader header = readPart(parts[0], ServiceStatusCommandHeader.class);
+        JsonNode header = readPart(parts[0], JsonNode.class);
         requireAlgorithm(header);
         requireValidSignature(parts);
         ServiceStatusCommandClaims claims = readPart(parts[1], ServiceStatusCommandClaims.class);
@@ -138,8 +140,9 @@ public class ServiceStatusCommandVerifier {
     }
 
     // Only EdDSA: "none", HS256 and the rest are refused before the signature is even looked at.
-    private static void requireAlgorithm(ServiceStatusCommandHeader header) {
-        if (header == null || !EXPECTED_ALGORITHM.equals(header.alg())) {
+    private static void requireAlgorithm(JsonNode header) {
+        JsonNode algorithm = header == null ? null : header.get(ALGORITHM_HEADER);
+        if (algorithm == null || !algorithm.isString() || !EXPECTED_ALGORITHM.equals(algorithm.asString())) {
             throw reject("algorithm is not EdDSA");
         }
     }

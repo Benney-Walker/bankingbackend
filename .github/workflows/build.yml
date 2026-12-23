@@ -70,7 +70,21 @@ jobs:
           java-version: '17'
           cache: maven
 
-      - name: Run the tests
+      # The Maven the wrapper downloads, kept between runs: its download fails now and then.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Get Maven
         run: |
           chmod +x mvnw
-          ./mvnw -B test
+          for attempt in 1 2 3; do
+            ./mvnw -B -q -v && exit 0
+            echo "Maven download failed (attempt $attempt); retrying"
+            sleep 15
+          done
+          exit 1
+
+      - name: Run the tests
+        run: ./mvnw -B test

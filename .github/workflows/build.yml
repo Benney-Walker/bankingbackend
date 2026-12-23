@@ -1,5 +1,7 @@
-# Compiles and runs the unit tests on every push, so a branch is known to build before it's merged.
-# The one test that needs PostgreSQL (BankingbackendApplicationTests) skips itself without POSTGRES_URL.
+# Compiles and runs every test on each push, so a branch is known to build before it's merged.
+# PostgreSQL and RabbitMQ run beside the job, so BankingbackendApplicationTests starts the whole
+# app: Flyway runs every migration, Hibernate validates the entities against the schema, and every
+# bean must wire up. The other settings are dummy values; nothing here talks to R2, AWS or Vynfy.
 name: Build and test
 
 on:
@@ -12,7 +14,53 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: bankingbackend
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 10
+
+    env:
+      POSTGRES_URL: jdbc:postgresql://localhost:5432/bankingbackend
+      DB_USERNAME: postgres
+      POSTGRES_ROOT_PASSWORD: postgres
+      RABBITMQ_HOST: localhost
+      RABBITMQ_PORT: '5672'
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
+      # At least 32 bytes, as HMAC-SHA256 requires; a test value, not a real secret.
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else-0123456789abcdef
+      JWT_RESET_EXPIRATION: '600000'
+      CLOUD_FLARE_ID: ci
+      CLOUD_FLARE_ACCESS_KEY: ci
+      CLOUD_FLARE_SECRET_KEY: ci
+      PUBLIC_URL: https://example.invalid
+      AWS_ACCESS_KEY: ci
+      AWS_SECRET_KEY: ci
+      VYNFY_SMS_URL: https://example.invalid
+      VYNFY_API_KEY: ci
+      VYNFY_SENDER_ID: ci
+
     steps:
       - uses: actions/checkout@v4
 

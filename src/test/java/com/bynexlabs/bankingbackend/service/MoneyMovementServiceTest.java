@@ -545,20 +545,20 @@ class MoneyMovementServiceTest {
     }
 
     @Test
-    void noFeeWhenSwitchedOff() {
+    void withdrawalFeeIsZeroWhenSwitchedOff() {
         assertThat(MoneyMovementService.withdrawalFee(feeSettings(false, WithdrawalFeeType.FLAT, "2"), new BigDecimal("100")))
                 .isEqualByComparingTo("0");
     }
 
     @Test
-    void flatFeeIsTheSameWhateverTheAmount() {
+    void flatWithdrawalFeeIsTheSameWhateverTheAmount() {
         assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, WithdrawalFeeType.FLAT, "2"), new BigDecimal("5000")))
                 .isEqualByComparingTo("2");
     }
 
     // Owner decision 2026-11-14: percentage fees are rounded to 2 decimal places (half up).
     @Test
-    void percentageFeeIsRoundedToTwoDecimalPlaces() {
+    void percentageWithdrawalFeeIsRoundedToTwoDecimalPlaces() {
         assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, WithdrawalFeeType.PERCENTAGE, "1.5"),
                 new BigDecimal("333.33"))).isEqualTo(new BigDecimal("5.00"));
         assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, WithdrawalFeeType.PERCENTAGE, "1"),

@@ -47,6 +47,8 @@ public class ReportService {
 
     private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
+    private static final String ALL_BRANCHES = "All branches";
+
     private final EntityManager entityManager;
 
     private final BranchRepo branchRepo;
@@ -54,14 +56,17 @@ public class ReportService {
     /** Replaceable in tests. */
     Clock clock = Clock.system(ZoneId.of("Africa/Accra"));
 
-    ReportScope scope(Staff viewer, boolean viewerIsAdmin, UUID requestedBranchId) {
+    /**
+     * Which branch a report covers. Every branch (managers only) is a Branch with no ID, named
+     * "All branches"; it's never saved.
+     */
+    Branch scope(Staff viewer, boolean viewerIsAdmin, UUID requestedBranchId) {
         if (viewerIsAdmin) {
             if (requestedBranchId == null) {
-                return new ReportScope(null, "All branches");
+                return Branch.builder().name(ALL_BRANCHES).build();
             }
-            Branch branch = branchRepo.findById(requestedBranchId)
+            return branchRepo.findById(requestedBranchId)
                     .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.BRANCH_NOT_FOUND, "Branch not found"));
-            return new ReportScope(branch.getId(), branch.getName());
         }
         Branch own = viewer.getBranch();
         if (own == null) {
@@ -71,13 +76,13 @@ public class ReportService {
             throw new ForbiddenException(ErrorCode.OTHER_BRANCH_NOT_ALLOWED,
                     "Agents can only see their own branch's reports");
         }
-        return new ReportScope(own.getId(), own.getName());
+        return own;
     }
 
     @Transactional(readOnly = true)
     public TransactionReport transactions(LocalDate from, LocalDate to, UUID branchId, Staff viewer, boolean viewerIsAdmin) {
         requireRange(from, to);
-        ReportScope scope = scope(viewer, viewerIsAdmin, branchId);
+        Branch scope = scope(viewer, viewerIsAdmin, branchId);
         String sql = """
                 select to_char(t.created_at, 'YYYY-MM-DD'), cast(coalesce(m.branch, s.branch) as text), b.name,
                        t.transaction_type, count(*), coalesce(sum(t.amount), 0), coalesce(sum(t.fee_amount), 0)
@@ -87,7 +92,7 @@ public class ReportService {
                 left join staffs s on s.id = t.initiated_by
                 left join branch_table b on b.id = coalesce(m.branch, s.branch)
                 where t.status = 'COMPLETED' and t.created_at >= :from and t.created_at < :to
-                """ + (scope.branchId() == null ? "" : " and coalesce(m.branch, s.branch) = :branchId") + """
+                """ + (scope.getId() == null ? "" : " and coalesce(m.branch, s.branch) = :branchId") + """
 
                 group by 1, 2, 3, 4
                 order by 1, 3, 4
@@ -111,7 +116,7 @@ public class ReportService {
             amount = amount.add(sum);
             fees = fees.add(fee);
         }
-        return new TransactionReport(from, to, scope.branchId(), scope.branchName(), rows, List.copyOf(byType.values()),
+        return new TransactionReport(from, to, scope.getId(), scope.getName(), rows, List.copyOf(byType.values()),
                 count, amount, fees);
     }
 
@@ -119,7 +124,7 @@ public class ReportService {
     public CollectorCollectionsReport collectorCollections(LocalDate from, LocalDate to, UUID branchId, Staff viewer,
                                                            boolean viewerIsAdmin) {
         requireRange(from, to);
-        ReportScope scope = scope(viewer, viewerIsAdmin, branchId);
+        Branch scope = scope(viewer, viewerIsAdmin, branchId);
         String daySql = """
                 select to_char(t.created_at, 'YYYY-MM-DD'), s.staff_id, s.first_name || ' ' || s.last_name, b.name,
                        count(*) filter (where t.status = 'COMPLETED'),
@@ -130,7 +135,7 @@ public class ReportService {
                 join staffs s on s.id = t.initiated_by
                 left join branch_table b on b.id = s.branch
                 where t.channel = 'COLLECTOR' and t.created_at >= :from and t.created_at < :to
-                """ + (scope.branchId() == null ? "" : " and s.branch = :branchId") + """
+                """ + (scope.getId() == null ? "" : " and s.branch = :branchId") + """
 
                 group by 1, 2, 3, 4
                 order by 1, 4, 3
@@ -153,7 +158,7 @@ public class ReportService {
                 left join branch_table b on b.id = cs.branch_id
                 left join staffs a on a.id = cs.approved_by
                 where cs.submitted_at >= :from and cs.submitted_at < :to
-                """ + (scope.branchId() == null ? "" : " and cs.branch_id = :branchId") + """
+                """ + (scope.getId() == null ? "" : " and cs.branch_id = :branchId") + """
 
                 order by cs.submitted_at
                 """;
@@ -173,13 +178,13 @@ public class ReportService {
             counted = cnt == null ? counted : counted.add(cnt);
             surplus = surplus.add(over);
         }
-        return new CollectorCollectionsReport(from, to, scope.branchId(), scope.branchName(), days, submissions,
+        return new CollectorCollectionsReport(from, to, scope.getId(), scope.getName(), days, submissions,
                 collected, expected, counted, surplus);
     }
 
     @Transactional(readOnly = true)
     public LoanPortfolioReport loanPortfolio(UUID branchId, Staff viewer, boolean viewerIsAdmin) {
-        ReportScope scope = scope(viewer, viewerIsAdmin, branchId);
+        Branch scope = scope(viewer, viewerIsAdmin, branchId);
         String sql = """
                 select cast(l.id as text), cast(m.id as text), m.first_name || ' ' || m.last_name, b.name, p.name,
                        to_char(l.disbursement_date, 'YYYY-MM-DD'), l.principal_amount, l.principal_amount + l.total_interest,
@@ -194,15 +199,15 @@ public class ReportService {
                 join loan_product p on p.id = a.loan_product_id
                 left join amortization_schedule s on s.loan_account_id = l.id
                 where l.status = 'ACTIVE'
-                """ + (scope.branchId() == null ? "" : " and m.branch = :branchId") + """
+                """ + (scope.getId() == null ? "" : " and m.branch = :branchId") + """
 
                 group by l.id, m.id, m.first_name, m.last_name, b.name, p.name, l.disbursement_date,
                          l.principal_amount, l.total_interest
                 order by b.name, m.last_name, m.first_name
                 """;
         Query query = entityManager.createNativeQuery(sql);
-        if (scope.branchId() != null) {
-            query.setParameter("branchId", scope.branchId());
+        if (scope.getId() != null) {
+            query.setParameter("branchId", scope.getId());
         }
         @SuppressWarnings("unchecked")
         List<Object[]> result = query.getResultList();
@@ -226,16 +231,16 @@ public class ReportService {
                 overdueLoans++;
             }
         }
-        return new LoanPortfolioReport(LocalDateTime.now(clock), scope.branchId(), scope.branchName(), loans,
+        return new LoanPortfolioReport(LocalDateTime.now(clock), scope.getId(), scope.getName(), loans,
                 loans.size(), overdueLoans, lent, outstanding, overdue);
     }
 
-    private List<Object[]> rows(String sql, LocalDate from, LocalDate to, ReportScope scope) {
+    private List<Object[]> rows(String sql, LocalDate from, LocalDate to, Branch scope) {
         Query query = entityManager.createNativeQuery(sql)
                 .setParameter("from", from.atStartOfDay())
                 .setParameter("to", to.plusDays(1).atStartOfDay());
-        if (scope.branchId() != null) {
-            query.setParameter("branchId", scope.branchId());
+        if (scope.getId() != null) {
+            query.setParameter("branchId", scope.getId());
         }
         @SuppressWarnings("unchecked")
         List<Object[]> result = query.getResultList();

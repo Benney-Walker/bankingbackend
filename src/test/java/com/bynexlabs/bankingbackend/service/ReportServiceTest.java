@@ -42,25 +42,25 @@ class ReportServiceTest {
 
     @Test
     void administratorSeesAllBranchesByDefault() {
-        ReportScope scope = service.scope(admin, true, null);
+        Branch scope = service.scope(admin, true, null);
 
-        assertThat(scope.branchId()).isNull();
-        assertThat(scope.branchName()).isEqualTo("All branches");
+        assertThat(scope.getId()).isNull();
+        assertThat(scope.getName()).isEqualTo("All branches");
     }
 
     @Test
     void administratorCanPickABranch() {
         when(branchRepo.findById(bogoso.getId())).thenReturn(Optional.of(bogoso));
 
-        assertThat(service.scope(admin, true, bogoso.getId()).branchName()).isEqualTo("Bogoso");
+        assertThat(service.scope(admin, true, bogoso.getId()).getName()).isEqualTo("Bogoso");
     }
 
     @Test
     void agentSeesTheirOwnBranch() {
-        ReportScope scope = service.scope(agent, false, null);
+        Branch scope = service.scope(agent, false, null);
 
-        assertThat(scope.branchId()).isEqualTo(tarkwa.getId());
-        assertThat(scope.branchName()).isEqualTo("Tarkwa");
+        assertThat(scope.getId()).isEqualTo(tarkwa.getId());
+        assertThat(scope.getName()).isEqualTo("Tarkwa");
     }
 
     @Test

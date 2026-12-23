@@ -1,5 +1,7 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.ledger.TrialBalanceLine;
+import com.bynexlabs.bankingbackend.DTO.ledger.TrialBalanceResponse;
 import com.bynexlabs.bankingbackend.Repository.JournalEntryRepo;
 import com.bynexlabs.bankingbackend.Repository.PostingRuleRepo;
 import com.bynexlabs.bankingbackend.constant.AccountType;
@@ -27,8 +29,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Turns a transaction into journal lines using the posting rules stored in the database (V34),
- * so the GL accounts behind each kind of transaction can change without a code change.
+ * The general ledger. Turns a transaction into journal lines using the posting rules stored in the
+ * database (V34), so the GL accounts behind each kind of transaction can change without a code
+ * change, and reads the totals back as a trial balance.
  *
  * Runs inside the money-movement transaction (MANDATORY): the balance change, the transaction
  * row and its journal lines commit together or not at all. If the rules can't produce a
@@ -43,6 +46,9 @@ public class PostingService {
     private final PostingRuleRepo postingRuleRepo;
 
     private final JournalEntryRepo journalEntryRepo;
+
+    // Assets and expenses grow with debits; liabilities, equity and revenue with credits.
+    private static final Set<String> DEBIT_NORMAL = Set.of("ASSET", "EXPENSE");
 
     @Transactional(propagation = Propagation.MANDATORY)
     public List<JournalEntry> post(Transaction transaction, Posting posting, LocalDateTime postedAt) {
@@ -100,6 +106,25 @@ public class PostingService {
         }
 
         return journalEntryRepo.saveAll(lines);
+    }
+
+    /** Debit and credit totals and the balance of every postable GL account. */
+    @Transactional(readOnly = true)
+    public TrialBalanceResponse trialBalance() {
+        List<TrialBalanceLine> lines = journalEntryRepo.totalsByAccount().stream()
+                .map(totals -> new TrialBalanceLine(
+                        totals.getAccountCode(),
+                        totals.getName(),
+                        totals.getCategory(),
+                        totals.getTotalDebits(),
+                        totals.getTotalCredits(),
+                        DEBIT_NORMAL.contains(totals.getCategory())
+                                ? totals.getTotalDebits().subtract(totals.getTotalCredits())
+                                : totals.getTotalCredits().subtract(totals.getTotalDebits())))
+                .toList();
+        BigDecimal debits = lines.stream().map(TrialBalanceLine::totalDebits).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal credits = lines.stream().map(TrialBalanceLine::totalCredits).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new TrialBalanceResponse(lines, debits, credits, debits.compareTo(credits) == 0);
     }
 
     static boolean matches(PostingRule rule, Posting posting) {

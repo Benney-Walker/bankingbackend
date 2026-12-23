@@ -17,9 +17,9 @@ import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.AuditLogService;
 import com.bynexlabs.bankingbackend.service.KycService;
-import com.bynexlabs.bankingbackend.service.LedgerService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
+import com.bynexlabs.bankingbackend.service.PostingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
@@ -56,7 +56,7 @@ public class AdminController {
 
     private final AuditLogService auditLogService;
 
-    private final LedgerService ledgerService;
+    private final PostingService postingService;
 
     /** Proposed member updates by status (default PENDING), newest first. */
     @GetMapping("/member-update-requests")
@@ -129,6 +129,6 @@ public class AdminController {
 
     @GetMapping("/ledger/trial-balance")
     public TrialBalanceResponse trialBalance() {
-        return ledgerService.trialBalance();
+        return postingService.trialBalance();
     }
 }

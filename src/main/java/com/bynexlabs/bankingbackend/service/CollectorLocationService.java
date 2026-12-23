@@ -8,7 +8,6 @@ import com.bynexlabs.bankingbackend.DTO.location.LocationPointResponse;
 import com.bynexlabs.bankingbackend.Repository.CollectorLocationRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
-import com.bynexlabs.bankingbackend.Utility.CollectorRules;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.LocationTrigger;
 import com.bynexlabs.bankingbackend.constant.Roles;
@@ -145,7 +144,7 @@ public class CollectorLocationService {
     // --- helpers ------------------------------------------------------------------------
 
     private static void requireValid(LocationPointRequest point, LocalDateTime now) {
-        CollectorRules.requireValidRecordedAt(point.getRecordedAt(), now);
+        requireValidRecordedAt(point.getRecordedAt(), now);
         boolean hasKey = point.getPaymentIdempotencyKey() != null && !point.getPaymentIdempotencyKey().isBlank();
         if (point.getTrigger() == LocationTrigger.PAYMENT && !hasKey) {
             throw new BadRequestException(ErrorCode.PAYMENT_KEY_REQUIRED,
@@ -154,6 +153,13 @@ public class CollectorLocationService {
         if (point.getTrigger() == LocationTrigger.EVERY_5_MIN && hasKey) {
             throw new BadRequestException(ErrorCode.PAYMENT_KEY_NOT_ALLOWED,
                     "Only a PAYMENT point carries a paymentIdempotencyKey");
+        }
+    }
+
+    /** A location point's phone time can't be in the future (same tolerance as payments). */
+    private static void requireValidRecordedAt(LocalDateTime recordedAt, LocalDateTime now) {
+        if (recordedAt != null && recordedAt.isAfter(now.plus(CollectorPaymentService.DEVICE_CLOCK_TOLERANCE))) {
+            throw new BadRequestException(ErrorCode.RECORDED_AT_IN_FUTURE, "recordedAt can't be in the future");
         }
     }
 

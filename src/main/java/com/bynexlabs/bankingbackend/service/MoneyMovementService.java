@@ -6,7 +6,6 @@ import com.bynexlabs.bankingbackend.DTO.transaction.TransactionResponse;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransferRequest;
 import com.bynexlabs.bankingbackend.Repository.MemberAccountRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
-import com.bynexlabs.bankingbackend.Utility.FeeRules;
 import com.bynexlabs.bankingbackend.Utility.MoneyRules;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
@@ -14,6 +13,7 @@ import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
+import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
@@ -57,6 +57,8 @@ import java.util.Optional;
 public class MoneyMovementService {
 
     public static final int MAX_PAGE_SIZE = 100;
+
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
 
     private final AccountLockService accountLockService;
 
@@ -198,7 +200,7 @@ public class MoneyMovementService {
         requireSavingsOrCurrent(account, "Withdrawals are only from savings or current accounts");
 
         FinancialSettings settings = settingsService.current();
-        BigDecimal fee = FeeRules.withdrawalFee(settings, amount);
+        BigDecimal fee = withdrawalFee(settings, amount);
         BigDecimal left = account.getAvailableBalance().subtract(amount).subtract(fee);
         if (left.compareTo(settings.getWithdrawalMinBalance()) < 0) {
             throw new ConflictException(ErrorCode.INSUFFICIENT_BALANCE,
@@ -347,6 +349,22 @@ public class MoneyMovementService {
         if (staff == null) {
             throw new UnauthorizedException(ErrorCode.AUTHENTICATION_REQUIRED, "Authentication required");
         }
+    }
+
+    /**
+     * The withdrawal fee for this amount, from the financial settings (nothing about the fee is
+     * hard-coded): zero when the fee is off, the flat value, or the percentage of the amount rounded
+     * to 2 decimal places (owner decision 2026-11-14), half up.
+     */
+    static BigDecimal withdrawalFee(FinancialSettings settings, BigDecimal amount) {
+        if (!settings.isWithdrawalFeeEnabled()) {
+            return BigDecimal.ZERO;
+        }
+        if (settings.getWithdrawalFeeType() == WithdrawalFeeType.PERCENTAGE) {
+            return amount.multiply(settings.getWithdrawalFeeValue())
+                    .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        }
+        return settings.getWithdrawalFeeValue();
     }
 
     /** The largest amount whose fee still leaves the minimum balance (flat fee: exact; percentage: rounded down). */

@@ -7,9 +7,9 @@ import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.AuditLogService;
 import com.bynexlabs.bankingbackend.service.KycService;
-import com.bynexlabs.bankingbackend.service.LedgerService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
+import com.bynexlabs.bankingbackend.service.PostingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,7 +52,7 @@ class AdminControllerTest {
     private AuditLogService auditLogService;
 
     @Mock
-    private LedgerService ledgerService;
+    private PostingService postingService;
 
     @InjectMocks
     private AdminController controller;

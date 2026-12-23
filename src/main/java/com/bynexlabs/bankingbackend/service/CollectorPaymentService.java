@@ -7,7 +7,6 @@ import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentRequest;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentResponse;
 import com.bynexlabs.bankingbackend.Repository.MemberAccountRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
-import com.bynexlabs.bankingbackend.Utility.CollectorRules;
 import com.bynexlabs.bankingbackend.Utility.MoneyRules;
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
 import com.bynexlabs.bankingbackend.constant.AccountType;
@@ -19,6 +18,7 @@ import com.bynexlabs.bankingbackend.constant.TransactionStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
+import com.bynexlabs.bankingbackend.exception.ForbiddenException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -56,6 +57,12 @@ import java.util.UUID;
 public class CollectorPaymentService {
 
     private static final EnumSet<AccountType> COLLECTOR_ACCOUNT_TYPES = EnumSet.of(AccountType.SAVINGS, AccountType.SHARES);
+
+    /**
+     * How far ahead of the server clock a phone time may be. The app keeps a payment for 5
+     * minutes before sending it (owner decision 2026-11-23), so its times are normally in the past.
+     */
+    static final Duration DEVICE_CLOCK_TOLERANCE = Duration.ofMinutes(5);
 
     private final TransactionRepo transactionRepo;
 
@@ -94,7 +101,7 @@ public class CollectorPaymentService {
         BigDecimal amount = MoneyRules.requireValidAmount(request.getAmount());
         String key = TransactionService.requireValidKey(request.getIdempotencyKey());
         LocalDateTime now = LocalDateTime.now(clock);
-        CollectorRules.requireValidPhoneTimes(request.getCreatedAt(), request.getUpdatedAt(), now);
+        requireValidPhoneTimes(request.getCreatedAt(), request.getUpdatedAt(), now);
 
         // A retry or offline re-sync of a payment already saved returns it as it is. The key lock
         // makes a simultaneous duplicate wait for the first request and then get its payment,
@@ -115,8 +122,8 @@ public class CollectorPaymentService {
 
         MemberAccount account = findAccount(request.getAccountNumber());
         requireAccountForType(account, request.getType());
-        CollectorRules.requireSameBranch(collector, account);
-        CollectorRules.requireActive(account);
+        requireSameBranch(collector, account);
+        requireActive(account);
         requireFirstDepositMade(account);
 
         Transaction transaction = transactionService.record(Transaction.builder()
@@ -173,6 +180,38 @@ public class CollectorPaymentService {
         }
         return memberAccountRepo.findWithMemberByAccountNumber(accountNumber.trim())
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found"));
+    }
+
+    // Owner decision 2026-11-14: a collector works with any member in their own branch.
+    private static void requireSameBranch(Staff collector, MemberAccount account) {
+        if (collector.getBranch() == null || account.getMember().getBranch() == null
+                || !collector.getBranch().getId().equals(account.getMember().getBranch().getId())) {
+            throw new ForbiddenException(ErrorCode.MEMBER_NOT_IN_YOUR_BRANCH, "This member isn't in your branch");
+        }
+    }
+
+    private static void requireActive(MemberAccount account) {
+        if (account.getStatus() != AccountStatus.ACTIVE
+                || account.getMember().getMembershipStatus() != MembershipStatus.ACTIVE) {
+            throw new ConflictException(ErrorCode.ACCOUNT_NOT_ACTIVE,
+                    "Account " + account.getAccountNumber() + " is not active");
+        }
+    }
+
+    /** The phone's createdAt and updatedAt: not in the future, and the edit not before the creation. */
+    private static void requireValidPhoneTimes(LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime now) {
+        if (createdAt == null || updatedAt == null) {
+            throw new BadRequestException(ErrorCode.PAYMENT_TIMES_REQUIRED, "createdAt and updatedAt are required");
+        }
+        LocalDateTime latest = now.plus(DEVICE_CLOCK_TOLERANCE);
+        if (createdAt.isAfter(latest) || updatedAt.isAfter(latest)) {
+            throw new BadRequestException(ErrorCode.PAYMENT_TIMES_IN_FUTURE,
+                    "createdAt and updatedAt can't be in the future. Check the phone's date and time");
+        }
+        if (updatedAt.isBefore(createdAt)) {
+            throw new BadRequestException(ErrorCode.PAYMENT_UPDATED_BEFORE_CREATED,
+                    "updatedAt can't be before createdAt");
+        }
     }
 
     private static void requireAccountForType(MemberAccount account, CollectorPaymentType type) {

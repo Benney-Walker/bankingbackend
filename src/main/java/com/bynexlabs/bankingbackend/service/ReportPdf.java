@@ -9,6 +9,7 @@ import com.bynexlabs.bankingbackend.DTO.report.ReportRow;
 import com.bynexlabs.bankingbackend.DTO.report.TransactionReport;
 import com.bynexlabs.bankingbackend.DTO.report.TransactionReportRow;
 import com.bynexlabs.bankingbackend.DTO.report.TransactionTypeTotal;
+import com.bynexlabs.bankingbackend.DTO.statement.AccountStatement;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperExportManager;
@@ -35,16 +36,20 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Report PDFs (owner decision 2026-11-24: reports as JSON and PDF), all through one landscape table
- * template, reports/table-report.jrxml. The report data is turned into rows here; the template
- * runs no SQL. Compiled once, on first use.
+ * The PDFs the backend builds with JasperReports. Reports (owner decision 2026-11-24: reports as
+ * JSON and PDF) all go through one landscape table template, reports/table-report.jrxml; account
+ * statements (owner decisions 2026-11-23) through reports/account-statement.jrxml. The data is
+ * turned into rows here; the templates run no SQL. Each template is compiled once, on first use.
  */
 @Component
 public class ReportPdf {
 
     static final String TEMPLATE = "/reports/table-report.jrxml";
+
+    static final String STATEMENT_TEMPLATE = "/reports/account-statement.jrxml";
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
@@ -55,7 +60,25 @@ public class ReportPdf {
     /** Replaceable in tests. */
     Clock clock = Clock.system(ZoneId.of("Africa/Accra"));
 
-    private volatile JasperReport compiled;
+    private final Map<String, JasperReport> compiledTemplates = new ConcurrentHashMap<>();
+
+    /** An account statement; its dates and the credit union's name come with the statement. */
+    public byte[] accountStatement(AccountStatement statement) {
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("creditUnionName", statement.creditUnionName());
+        parameters.put("branchName", statement.branchName());
+        parameters.put("memberName", statement.memberName());
+        parameters.put("accountNumber", statement.accountNumber());
+        parameters.put("accountType", statement.accountType());
+        parameters.put("periodFrom", statement.from().format(DAY));
+        parameters.put("periodTo", statement.to().format(DAY));
+        parameters.put("generatedAt", statement.generatedAt().format(MINUTE));
+        parameters.put("openingBalance", statement.openingBalance());
+        parameters.put("totalIn", statement.totalIn());
+        parameters.put("totalOut", statement.totalOut());
+        parameters.put("closingBalance", statement.closingBalance());
+        return fill(STATEMENT_TEMPLATE, parameters, statement.lines(), "statement");
+    }
 
     public byte[] transactions(TransactionReport report) {
         List<ReportRow> rows = new ArrayList<>();
@@ -116,33 +139,32 @@ public class ReportPdf {
         parameters.put("reportTitle", title);
         parameters.put("reportSubtitle", subtitle);
         parameters.put("generatedAt", LocalDateTime.now(clock).format(MINUTE));
+        return fill(TEMPLATE, parameters, rows, "report");
+    }
+
+    private byte[] fill(String template, Map<String, Object> parameters, List<?> rows, String document) {
         try {
-            JasperPrint print = JasperFillManager.fillReport(report(), parameters, new JRBeanCollectionDataSource(rows));
+            JasperPrint print = JasperFillManager.fillReport(compiled(template), parameters,
+                    new JRBeanCollectionDataSource(rows));
             return JasperExportManager.exportReportToPdf(print);
         } catch (JRException e) {
-            throw new IllegalStateException("Could not build the report PDF", e);
+            throw new IllegalStateException("Could not build the " + document + " PDF", e);
         }
     }
 
-    private JasperReport report() throws JRException {
-        JasperReport report = compiled;
-        if (report == null) {
-            synchronized (this) {
-                report = compiled;
-                if (report == null) {
-                    try (InputStream template = ReportPdf.class.getResourceAsStream(TEMPLATE)) {
-                        if (template == null) {
-                            throw new IllegalStateException("Report template " + TEMPLATE + " is missing");
-                        }
-                        report = JasperCompileManager.compileReport(template);
-                    } catch (IOException e) {
-                        throw new IllegalStateException("Could not read the report template", e);
-                    }
-                    compiled = report;
-                }
+    private JasperReport compiled(String template) {
+        return compiledTemplates.computeIfAbsent(template, ReportPdf::compile);
+    }
+
+    private static JasperReport compile(String template) {
+        try (InputStream source = ReportPdf.class.getResourceAsStream(template)) {
+            if (source == null) {
+                throw new IllegalStateException("Template " + template + " is missing");
             }
+            return JasperCompileManager.compileReport(source);
+        } catch (IOException | JRException e) {
+            throw new IllegalStateException("Could not compile the template " + template, e);
         }
-        return report;
     }
 
     static String money(BigDecimal amount) {

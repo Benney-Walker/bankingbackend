@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Account statement (owner decisions 2026-11-23). JasperReports 7 format. Rows come from
      StatementLine beans through JRBeanCollectionDataSource; header and totals are parameters.
-     No SQL. Rendered by AccountStatementPdf. -->
+     No SQL. Rendered by ReportPdf. -->
 <jasperReport name="AccountStatement" language="java" columnCount="1" pageWidth="595" pageHeight="842" whenNoDataType="AllSectionsNoDetail" columnWidth="535" leftMargin="30" rightMargin="30" topMargin="30" bottomMargin="30" uuid="444dd8d9-64c8-497b-b296-46f44c960d89">
 	<style name="Base" default="true" fontName="DejaVu Sans" fontSize="9.0"/>
 	<parameter name="creditUnionName" class="java.lang.String"/>

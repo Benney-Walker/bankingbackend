@@ -55,7 +55,7 @@ class AccountStatementServiceTest {
     @Mock
     private AuditLogService auditLogService;
     @Mock
-    private AccountStatementPdf pdf;
+    private ReportPdf pdf;
 
     private AccountStatementService service;
 
@@ -227,7 +227,7 @@ class AccountStatementServiceTest {
     void generatingAStatementIsAudited() {
         accountExists(savings);
         when(transactionRepo.findCompletedForAccountSince(savings.getId(), FROM.atStartOfDay())).thenReturn(List.of());
-        when(pdf.render(any(AccountStatement.class))).thenReturn(new byte[]{1, 2, 3});
+        when(pdf.accountStatement(any(AccountStatement.class))).thenReturn(new byte[]{1, 2, 3});
 
         byte[] file = service.statementPdf("1000000002", FROM, TO, tarkwaAgent, false);
 

@@ -56,7 +56,7 @@ public class AccountStatementService {
 
     private final AuditLogService auditLogService;
 
-    private final AccountStatementPdf pdf;
+    private final ReportPdf pdf;
 
     @Value("${app.credit-union.name}")
     private String creditUnionName;
@@ -68,7 +68,7 @@ public class AccountStatementService {
     @Transactional
     public byte[] statementPdf(String accountNumber, LocalDate from, LocalDate to, Staff viewer, boolean viewerIsAdmin) {
         AccountStatement statement = build(accountNumber, from, to, viewer, viewerIsAdmin);
-        byte[] file = pdf.render(statement);
+        byte[] file = pdf.accountStatement(statement);
         auditLogService.recordAs(viewer.getStaffId(), AuditAction.ACCOUNT_STATEMENT_GENERATED, AuditTargetType.ACCOUNT,
                 statement.accountNumber(), "Statement from " + from + " to " + to);
         return file;

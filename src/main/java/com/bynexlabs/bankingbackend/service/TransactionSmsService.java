@@ -26,7 +26,7 @@ import java.util.Locale;
  * the outbox, inside the transaction's own database transaction. So the message:
  * - shows the balance right after this transaction;
  * - is only sent if the transaction commits, never for a failed or rolled-back one;
- * - is sent by TransactionSmsSender in the background, with retries, so a slow SMS provider
+ * - is sent by QueuedSmsSender in the background, with retries, so a slow SMS provider
  *   never holds the account locks or delays the counter.
  *
  * Wording approved 2026-11-14: detailed, account numbers masked to the last 4 digits, no name

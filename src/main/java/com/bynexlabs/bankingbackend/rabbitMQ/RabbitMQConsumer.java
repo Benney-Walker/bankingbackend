@@ -3,14 +3,12 @@ package com.bynexlabs.bankingbackend.rabbitMQ;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.MemberSmsEvent;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.StaffSmsEvent;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.TransactionSmsEvent;
-import com.bynexlabs.bankingbackend.service.MemberSmsSender;
-import com.bynexlabs.bankingbackend.service.StaffSmsSender;
-import com.bynexlabs.bankingbackend.service.TransactionSmsSender;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.KycVerificationEvent;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.OtherAccountCreationEvent;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.SharesAccountEvent;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.service.AsyncService;
+import com.bynexlabs.bankingbackend.service.QueuedSmsSender;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
@@ -23,11 +21,7 @@ public class RabbitMQConsumer {
 
     private final AsyncService asyncService;
 
-    private final TransactionSmsSender transactionSmsSender;
-
-    private final StaffSmsSender staffSmsSender;
-
-    private final MemberSmsSender memberSmsSender;
+    private final QueuedSmsSender queuedSmsSender;
 
     @RabbitListener(queues = RabbitMQConfig.DEFAULT_SHARES_ACCOUNT_QUEUE_NAME)
     public void consumeDefaultShareAccountEvent(
@@ -55,7 +49,7 @@ public class RabbitMQConsumer {
             TransactionSmsEvent smsEvent,
             @Header(name = AmqpHeaders.MESSAGE_ID, required = false) String messageId
     ) {
-        transactionSmsSender.send(smsEvent, messageId);
+        queuedSmsSender.sendTransactionSms(smsEvent, messageId);
     }
 
     @RabbitListener(queues = RabbitMQConfig.STAFF_SMS_QUEUE_NAME)
@@ -63,7 +57,7 @@ public class RabbitMQConsumer {
             StaffSmsEvent smsEvent,
             @Header(name = AmqpHeaders.MESSAGE_ID, required = false) String messageId
     ) {
-        staffSmsSender.send(smsEvent, messageId);
+        queuedSmsSender.sendStaffSms(smsEvent, messageId);
     }
 
     @RabbitListener(queues = RabbitMQConfig.MEMBER_SMS_QUEUE_NAME)
@@ -71,6 +65,6 @@ public class RabbitMQConsumer {
             MemberSmsEvent smsEvent,
             @Header(name = AmqpHeaders.MESSAGE_ID, required = false) String messageId
     ) {
-        memberSmsSender.send(smsEvent, messageId);
+        queuedSmsSender.sendMemberSms(smsEvent, messageId);
     }
 }

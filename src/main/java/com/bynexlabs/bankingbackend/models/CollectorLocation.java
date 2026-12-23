@@ -10,6 +10,8 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -41,6 +43,8 @@ public class CollectorLocation {
     @Column(name = "accuracy_m", nullable = false, precision = 8, scale = 2)
     private BigDecimal accuracyMeters;
 
+    // The column is SMALLINT (V41); without this Hibernate expects INTEGER and the app won't start.
+    @JdbcTypeCode(SqlTypes.SMALLINT)
     @Column(name = "battery_percent")
     private Integer batteryPercent;
 

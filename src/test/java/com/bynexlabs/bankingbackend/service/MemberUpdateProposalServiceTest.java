@@ -7,10 +7,10 @@ import com.bynexlabs.bankingbackend.Repository.MemberRepository;
 import com.bynexlabs.bankingbackend.Repository.MemberUpdateProposalRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
+import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
-import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.models.Branch;
@@ -96,7 +96,7 @@ class MemberUpdateProposalServiceTest {
 
     private MemberUpdateProposal pending(Staff by) {
         MemberUpdateProposal proposal = MemberUpdateProposal.builder().id(UUID.randomUUID()).member(member)
-                .requestedBy(by).status(MemberUpdateStatus.PENDING).phoneNumber("0249999999")
+                .requestedBy(by).status(ApplicationStatus.PENDING).phoneNumber("0249999999")
                 .residentialAddress("Takoradi").occupation("Seamstress").requestedAt(NOW.minusHours(1)).build();
         lenient().when(proposalRepo.lockById(proposal.getId())).thenReturn(Optional.of(proposal));
         return proposal;
@@ -111,7 +111,7 @@ class MemberUpdateProposalServiceTest {
         MemberUpdateProposalResponse response = service.propose(member.getId(),
                 change("0249999999", "Tarkwa", "Seamstress"), agent);
 
-        assertThat(response.status()).isEqualTo(MemberUpdateStatus.PENDING);
+        assertThat(response.status()).isEqualTo(ApplicationStatus.PENDING);
         assertThat(response.current().phoneNumber()).isEqualTo("0241234567");
         assertThat(response.proposed().phoneNumber()).isEqualTo("0249999999");
         assertThat(response.requestedByStaffId()).isEqualTo("900106");
@@ -124,7 +124,7 @@ class MemberUpdateProposalServiceTest {
     @Test
     void secondWaitingProposalForAMemberIsRefused() {
         when(memberRepository.findById(member.getId())).thenReturn(Optional.of(member));
-        when(proposalRepo.existsByMember_IdAndStatus(member.getId(), MemberUpdateStatus.PENDING)).thenReturn(true);
+        when(proposalRepo.existsByMember_IdAndStatus(member.getId(), ApplicationStatus.PENDING)).thenReturn(true);
 
         assertThatThrownBy(() -> service.propose(member.getId(), change("0249999999", "Tarkwa", "Trader"), agent))
                 .isInstanceOf(ConflictException.class)
@@ -161,7 +161,7 @@ class MemberUpdateProposalServiceTest {
         verify(memberService).updateMemberContact(eq(member.getId()), applied.capture());
         assertThat(applied.getValue().getPhoneNumber()).isEqualTo("0249999999");
         assertThat(applied.getValue().getOccupation()).isEqualTo("Seamstress");
-        assertThat(response.status()).isEqualTo(MemberUpdateStatus.APPROVED);
+        assertThat(response.status()).isEqualTo(ApplicationStatus.APPROVED);
         assertThat(response.reviewedByStaffId()).isEqualTo("900101");
         assertThat(proposal.getReviewedAt()).isEqualTo(NOW);
 
@@ -181,7 +181,7 @@ class MemberUpdateProposalServiceTest {
 
         MemberUpdateProposalResponse response = service.reject(proposal.getId(), "Phone number not confirmed", admin);
 
-        assertThat(response.status()).isEqualTo(MemberUpdateStatus.REJECTED);
+        assertThat(response.status()).isEqualTo(ApplicationStatus.REJECTED);
         assertThat(response.rejectionReason()).isEqualTo("Phone number not confirmed");
         verifyNoInteractions(memberService, outboxService);
     }
@@ -193,14 +193,14 @@ class MemberUpdateProposalServiceTest {
 
         MemberUpdateProposalResponse response = service.approve(proposal.getId(), admin);
 
-        assertThat(response.status()).isEqualTo(MemberUpdateStatus.APPROVED);
+        assertThat(response.status()).isEqualTo(ApplicationStatus.APPROVED);
         verify(memberService).updateMemberContact(eq(member.getId()), any(MemberUpdateRequest.class));
     }
 
     @Test
     void reviewedProposalCantBeReviewedAgain() {
         MemberUpdateProposal proposal = pending(agent);
-        proposal.setStatus(MemberUpdateStatus.REJECTED);
+        proposal.setStatus(ApplicationStatus.REJECTED);
 
         assertThatThrownBy(() -> service.approve(proposal.getId(), admin))
                 .isInstanceOf(ConflictException.class)
@@ -215,7 +215,7 @@ class MemberUpdateProposalServiceTest {
                         "A member with this phone number already exists."));
 
         assertThatThrownBy(() -> service.approve(proposal.getId(), admin)).isInstanceOf(ConflictException.class);
-        assertThat(proposal.getStatus()).isEqualTo(MemberUpdateStatus.PENDING);
+        assertThat(proposal.getStatus()).isEqualTo(ApplicationStatus.PENDING);
         verifyNoInteractions(outboxService);
     }
 }

@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.member;
 
-import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
+import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberUpdateProposal;
 
@@ -12,7 +12,7 @@ import java.util.UUID;
  * administrator can compare. {@code rejectionReason} is set once rejected.
  */
 public record MemberUpdateProposalResponse(UUID requestId, UUID memberId, String memberName, String branchName,
-                                           MemberUpdateStatus status,
+                                           ApplicationStatus status,
                                            MemberUpdateValues current, MemberUpdateValues proposed,
                                            String requestedByStaffId, LocalDateTime requestedAt,
                                            String reviewedByStaffId, LocalDateTime reviewedAt,

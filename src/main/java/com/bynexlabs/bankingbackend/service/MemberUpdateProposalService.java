@@ -8,10 +8,10 @@ import com.bynexlabs.bankingbackend.Repository.MemberUpdateProposalRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Utility.PhoneNumberRules;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
+import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
-import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
@@ -81,7 +81,7 @@ public class MemberUpdateProposalService {
             throw new BadRequestException(ErrorCode.NOTHING_TO_CHANGE,
                     "Nothing to change: these are the member's current details");
         }
-        if (proposalRepo.existsByMember_IdAndStatus(memberId, MemberUpdateStatus.PENDING)) {
+        if (proposalRepo.existsByMember_IdAndStatus(memberId, ApplicationStatus.PENDING)) {
             throw new ConflictException(ErrorCode.MEMBER_UPDATE_PENDING,
                     "This member already has a change waiting for approval");
         }
@@ -90,7 +90,7 @@ public class MemberUpdateProposalService {
                 .id(UUID.randomUUID())
                 .member(member)
                 .requestedBy(staffRepo.getReferenceById(requester.getId()))
-                .status(MemberUpdateStatus.PENDING)
+                .status(ApplicationStatus.PENDING)
                 .phoneNumber(request.getPhoneNumber())
                 .residentialAddress(request.getResidentialAddress())
                 .occupation(request.getOccupation())
@@ -119,7 +119,7 @@ public class MemberUpdateProposalService {
                 .occupation(proposal.getOccupation())
                 .build());
 
-        reviewed(proposal, MemberUpdateStatus.APPROVED, administrator, null);
+        reviewed(proposal, ApplicationStatus.APPROVED, administrator, null);
         auditLogService.record(AuditAction.MEMBER_UPDATE_APPROVED, AuditTargetType.MEMBER, memberId,
                 "Request " + proposal.getId());
         outboxService.enqueue(RabbitMQConfig.EXCHANGE_NAME, RabbitMQConfig.MEMBER_SMS_ROUTING_KEY,
@@ -137,7 +137,7 @@ public class MemberUpdateProposalService {
             throw new BadRequestException(ErrorCode.REJECTION_REASON_REQUIRED, "A rejection reason is required");
         }
         MemberUpdateProposal proposal = lockForReview(requestId);
-        reviewed(proposal, MemberUpdateStatus.REJECTED, administrator, reason.trim());
+        reviewed(proposal, ApplicationStatus.REJECTED, administrator, reason.trim());
         auditLogService.record(AuditAction.MEMBER_UPDATE_REJECTED, AuditTargetType.MEMBER,
                 proposal.getMember().getId(), "Request " + proposal.getId());
         return MemberUpdateProposalResponse.from(proposal);
@@ -145,8 +145,8 @@ public class MemberUpdateProposalService {
 
     /** Administrators: proposals by status (default waiting ones), newest first. */
     @Transactional(readOnly = true)
-    public PagedModel<MemberUpdateProposalResponse> list(MemberUpdateStatus status, int page, int size) {
-        return new PagedModel<>(proposalRepo.findByStatus(status == null ? MemberUpdateStatus.PENDING : status,
+    public PagedModel<MemberUpdateProposalResponse> list(ApplicationStatus status, int page, int size) {
+        return new PagedModel<>(proposalRepo.findByStatus(status == null ? ApplicationStatus.PENDING : status,
                 pageRequest(page, size)).map(MemberUpdateProposalResponse::from));
     }
 
@@ -161,14 +161,14 @@ public class MemberUpdateProposalService {
         MemberUpdateProposal proposal = proposalRepo.lockById(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.UPDATE_REQUEST_NOT_FOUND,
                         "Update request not found"));
-        if (proposal.getStatus() != MemberUpdateStatus.PENDING) {
+        if (proposal.getStatus() != ApplicationStatus.PENDING) {
             throw new ConflictException(ErrorCode.UPDATE_REQUEST_ALREADY_REVIEWED,
                     "This request was already " + proposal.getStatus().name().toLowerCase());
         }
         return proposal;
     }
 
-    private void reviewed(MemberUpdateProposal proposal, MemberUpdateStatus status, Staff reviewer, String reason) {
+    private void reviewed(MemberUpdateProposal proposal, ApplicationStatus status, Staff reviewer, String reason) {
         proposal.setStatus(status);
         proposal.setReviewedBy(staffRepo.getReferenceById(reviewer.getId()));
         proposal.setReviewedAt(LocalDateTime.now(clock));

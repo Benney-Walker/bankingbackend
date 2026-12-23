@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.models;
 
-import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
+import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -48,7 +48,7 @@ public class MemberUpdateProposal {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
-    private MemberUpdateStatus status;
+    private ApplicationStatus status;
 
     @Column(name = "phone_number", nullable = false, updatable = false, length = 30)
     private String phoneNumber;

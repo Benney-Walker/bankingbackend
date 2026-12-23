@@ -9,10 +9,10 @@ import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateProposalResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateRequest;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateStatusRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
+import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.constant.KycStatus;
-import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.AuditLogService;
@@ -60,7 +60,7 @@ public class AdminController {
 
     /** Proposed member updates by status (default PENDING), newest first. */
     @GetMapping("/member-update-requests")
-    public PagedModel<MemberUpdateProposalResponse> listMemberUpdates(@RequestParam(required = false) MemberUpdateStatus status,
+    public PagedModel<MemberUpdateProposalResponse> listMemberUpdates(@RequestParam(required = false) ApplicationStatus status,
                                                                       @RequestParam(defaultValue = "0") int page,
                                                                       @RequestParam(defaultValue = "20") int size) {
         return memberUpdateProposalService.list(status, page, size);
@@ -74,7 +74,7 @@ public class AdminController {
     public MemberUpdateProposalResponse reviewMemberUpdate(@PathVariable UUID requestId,
                                                            @Valid @RequestBody MemberUpdateStatusRequest request) {
         Staff administrator = staffProvider.getStaff();
-        if (MemberUpdateStatus.valueOf(request.getStatus()) == MemberUpdateStatus.REJECTED) {
+        if (ApplicationStatus.valueOf(request.getStatus()) == ApplicationStatus.REJECTED) {
             return memberUpdateProposalService.reject(requestId, request.getReason(), administrator);
         }
         return memberUpdateProposalService.approve(requestId, administrator);

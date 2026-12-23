@@ -1,0 +1,28 @@
+# Compiles and runs the unit tests on every push, so a branch is known to build before it's merged.
+# The one test that needs PostgreSQL (BankingbackendApplicationTests) skips itself without POSTGRES_URL.
+name: Build and test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Run the tests
+        run: |
+          chmod +x mvnw
+          ./mvnw -B test

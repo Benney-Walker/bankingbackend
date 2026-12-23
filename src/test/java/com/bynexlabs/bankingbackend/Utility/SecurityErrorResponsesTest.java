@@ -36,15 +36,14 @@ class SecurityErrorResponsesTest {
     @Mock
     private PermissionDeniedRecorder permissionDeniedRecorder;
 
-    private JsonErrorResponder responder;
+    private ErrorBodyFactory errorBodyFactory;
 
     private MockHttpServletRequest request;
 
     @BeforeEach
     void setUp() {
-        ErrorBodyFactory errorBodyFactory = new ErrorBodyFactory();
+        errorBodyFactory = new ErrorBodyFactory(JSON);
         errorBodyFactory.clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        responder = new JsonErrorResponder(JSON, errorBodyFactory);
         request = new MockHttpServletRequest("GET", "/api/v1/staff/me");
     }
 
@@ -53,7 +52,7 @@ class SecurityErrorResponsesTest {
     void missingOrExpiredTokenGetsTheStandardBodyWithAFixedMessage() throws IOException {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new CustomAuthEntryPoint(responder).commence(request, response,
+        new CustomAuthEntryPoint(errorBodyFactory).commence(request, response,
                 new BadCredentialsException("JWT \"expired\" at 09:00"));
 
         assertThat(response.getStatus()).isEqualTo(HTTP_UNAUTHORIZED);
@@ -70,7 +69,7 @@ class SecurityErrorResponsesTest {
     void roleNotAllowedGetsTheStandardBodyAndIsAudited() throws IOException {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new CustomAccessDeniedHandler(permissionDeniedRecorder, responder).handle(request, response,
+        new CustomAccessDeniedHandler(permissionDeniedRecorder, errorBodyFactory).handle(request, response,
                 new AccessDeniedException("Access Denied"));
 
         assertThat(response.getStatus()).isEqualTo(HTTP_FORBIDDEN);

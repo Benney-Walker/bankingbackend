@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.config;
 
-import com.bynexlabs.bankingbackend.Utility.JsonErrorResponder;
+import com.bynexlabs.bankingbackend.Utility.ErrorBodyFactory;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.service.ServiceStatusService;
 import jakarta.servlet.FilterChain;
@@ -34,11 +34,11 @@ public class ServiceSuspensionFilter extends OncePerRequestFilter {
 
     private final ServiceStatusService serviceStatusService;
 
-    private final JsonErrorResponder errorResponder;
+    private final ErrorBodyFactory errorBodyFactory;
 
-    public ServiceSuspensionFilter(ServiceStatusService serviceStatusService, JsonErrorResponder errorResponder) {
+    public ServiceSuspensionFilter(ServiceStatusService serviceStatusService, ErrorBodyFactory errorBodyFactory) {
         this.serviceStatusService = serviceStatusService;
-        this.errorResponder = errorResponder;
+        this.errorBodyFactory = errorBodyFactory;
     }
 
     @Override
@@ -56,7 +56,7 @@ public class ServiceSuspensionFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        errorResponder.write(request, response, HttpStatus.FORBIDDEN, SUSPENDED_MESSAGE,
+        errorBodyFactory.write(request, response, HttpStatus.FORBIDDEN, SUSPENDED_MESSAGE,
                 ErrorCode.SERVICE_SUSPENDED);
     }
 }

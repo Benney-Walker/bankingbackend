@@ -27,7 +27,7 @@ public class CustomAccessDeniedHandler implements AccessDeniedHandler {
     /** Audits the refusal (owner decision 2026-11-24). */
     private final PermissionDeniedRecorder permissionDeniedRecorder;
 
-    private final JsonErrorResponder jsonErrorResponder;
+    private final ErrorBodyFactory errorBodyFactory;
 
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,
@@ -36,7 +36,7 @@ public class CustomAccessDeniedHandler implements AccessDeniedHandler {
         log.warn("Access denied for '{}' on {} {}: {}",
                 principal, request.getMethod(), request.getRequestURI(), accessDeniedException.getMessage());
         permissionDeniedRecorder.record(request, AUDIT_REASON);
-        jsonErrorResponder.write(request, response, HttpStatus.FORBIDDEN, ACCESS_DENIED_MESSAGE,
+        errorBodyFactory.write(request, response, HttpStatus.FORBIDDEN, ACCESS_DENIED_MESSAGE,
                 ErrorCode.ACCESS_DENIED);
     }
 }

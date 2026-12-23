@@ -3,9 +3,9 @@ package com.bynexlabs.bankingbackend.controller;
 import com.bynexlabs.bankingbackend.DTO.location.LocationPointResponse;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
-import com.bynexlabs.bankingbackend.service.CollectorDeviceService;
 import com.bynexlabs.bankingbackend.service.CollectorLocationService;
 import com.bynexlabs.bankingbackend.service.LoginAttemptService;
+import com.bynexlabs.bankingbackend.service.SessionService;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffDetails;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffRolesRequest;
@@ -40,7 +40,7 @@ public class StaffController {
 
     private final AuthenticatedStaffProvider staffProvider;
 
-    private final CollectorDeviceService collectorDeviceService;
+    private final SessionService sessionService;
 
     private final CollectorLocationService locationService;
 
@@ -67,7 +67,7 @@ public class StaffController {
      */
     @DeleteMapping("/collectors/{staffId}/device")
     public ResponseEntity<Void> releaseCollectorDevice(@PathVariable String staffId) {
-        collectorDeviceService.release(staffId, staffProvider.getStaff(), staffProvider.hasRole(Roles.MANAGER));
+        sessionService.releaseDevice(staffId, staffProvider.getStaff(), staffProvider.hasRole(Roles.MANAGER));
         return ResponseEntity.noContent().build();
     }
 

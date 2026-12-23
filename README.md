@@ -202,7 +202,7 @@ Every error uses the same JSON body (owner decisions 2026-12-22, as the company 
 - `code`: every error carries a specific code from the `ErrorCode` enum (owner-approved table, 2026-12-22), e.g. `MEMBER_PHONE_TAKEN`, `INSUFFICIENT_BALANCE`, `SESSION_ENDED`. Apps should branch on `code`; `message` is English text to show as a fallback. Codes are never renamed.
 - Validation failures (400) have the field → message map as `message`, and no code. The same goes for `set-up-server`'s own field checks (`ValidationFailedException`).
 - Errors Spring raises have fixed codes: `SIGN_IN_REQUIRED` (401, no or expired token), `ACCESS_DENIED` (403, role not allowed), `INVALID_CREDENTIALS` (401), `ACCOUNT_LOCKED` (403), `RESOURCE_NOT_FOUND` (404, unknown path), `METHOD_NOT_ALLOWED` (405), `UNSUPPORTED_MEDIA_TYPE` (415), `MALFORMED_BODY`, `INVALID_PARAMETER`, `MISSING_PARAMETER`, `MISSING_PART` (400), `KYC_DOCUMENT_TOO_LARGE` (413), `INTERNAL_ERROR` (500). While suspended: `SERVICE_SUSPENDED` (403).
-- The security filters' 401/403 bodies are written with the JSON mapper (`JsonErrorResponder`) and fixed messages: "Sign in required, or your session has expired" / "You do not have permission to perform this action".
+- The security filters' 401/403 bodies are written with the JSON mapper (`ErrorBodyFactory.write`) and fixed messages: "Sign in required, or your session has expired" / "You do not have permission to perform this action".
 
 | Status | When |
 |---|---|

@@ -53,9 +53,6 @@ class AuthServiceTest {
     private CollectorSubmissionService collectorSubmissionService;
 
     @Mock
-    private CollectorDeviceService collectorDeviceService;
-
-    @Mock
     private LoginAttemptService loginAttemptService;
 
     @InjectMocks
@@ -227,7 +224,7 @@ class AuthServiceTest {
 
         authService.collectorAuthentication(login("900110"));
 
-        verify(collectorDeviceService).requireRegisteredDevice(collector, "phone-1");
+        verify(sessionService).requireRegisteredDevice(collector, "phone-1");
     }
 
     @Test
@@ -236,11 +233,11 @@ class AuthServiceTest {
         when(staffService.getStaffDetails("900110")).thenReturn(collector);
         org.mockito.Mockito.doThrow(new ForbiddenException(ErrorCode.OTHER_PHONE_REGISTERED,
                 "This account is registered to another phone."))
-                .when(collectorDeviceService).requireRegisteredDevice(collector, "phone-1");
+                .when(sessionService).requireRegisteredDevice(collector, "phone-1");
 
         assertThatThrownBy(() -> authService.collectorAuthentication(login("900110")))
                 .isInstanceOf(ForbiddenException.class);
-        verifyNoInteractions(sessionService);
+        verify(sessionService, never()).startSession(any(), any());
     }
 
     @Test
@@ -260,7 +257,7 @@ class AuthServiceTest {
 
         authService.staffAuthentication(login("900105"));
 
-        verifyNoInteractions(collectorDeviceService);
+        verify(sessionService, never()).requireRegisteredDevice(any(), any());
         verify(sessionService).startSession(agent, null);
     }
 }

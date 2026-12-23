@@ -1,7 +1,6 @@
 package com.bynexlabs.bankingbackend.config;
 
 import com.bynexlabs.bankingbackend.Utility.ErrorBodyFactory;
-import com.bynexlabs.bankingbackend.Utility.JsonErrorResponder;
 import com.bynexlabs.bankingbackend.service.ServiceStatusService;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Test;
@@ -85,6 +84,6 @@ class ServiceSuspensionFilterTest {
     }
 
     private ServiceSuspensionFilter filter() {
-        return new ServiceSuspensionFilter(serviceStatusService, new JsonErrorResponder(JSON, new ErrorBodyFactory()));
+        return new ServiceSuspensionFilter(serviceStatusService, new ErrorBodyFactory(JSON));
     }
 }

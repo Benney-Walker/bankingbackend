@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -31,7 +32,7 @@ class GlobalExceptionHandlerTest {
 
     @BeforeEach
     void setUp() {
-        ErrorBodyFactory errorBodyFactory = new ErrorBodyFactory();
+        ErrorBodyFactory errorBodyFactory = new ErrorBodyFactory(JsonMapper.builder().build());
         errorBodyFactory.clock = Clock.fixed(NOW, ZoneOffset.UTC);
         handler = new GlobalExceptionHandler(errorBodyFactory);
         request = new MockHttpServletRequest("POST", "/api/v1/members");

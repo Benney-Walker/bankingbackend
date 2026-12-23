@@ -45,8 +45,6 @@ public class AuthService {
 
     private final CollectorSubmissionService collectorSubmissionService;
 
-    private final CollectorDeviceService collectorDeviceService;
-
     private final LoginAttemptService loginAttemptService;
 
     public ResponseEntity<?> staffAuthentication(LoginRequest loginRequest) {
@@ -70,7 +68,7 @@ public class AuthService {
                     "Your collections for today have been approved. You can sign in again tomorrow");
         }
         // Owner decision 2026-11-23: one registered phone per collector.
-        collectorDeviceService.requireRegisteredDevice(staff, loginRequest.getDeviceId());
+        sessionService.requireRegisteredDevice(staff, loginRequest.getDeviceId());
         LoginResponse tokens = issueTokens(staff, loginRequest.getDeviceId());
         loginAttemptService.signedIn(staff, "collector app");
         return tokens;

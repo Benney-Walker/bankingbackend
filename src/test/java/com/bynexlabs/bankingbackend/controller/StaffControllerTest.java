@@ -3,9 +3,9 @@ package com.bynexlabs.bankingbackend.controller;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffStatusRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
-import com.bynexlabs.bankingbackend.service.CollectorDeviceService;
 import com.bynexlabs.bankingbackend.service.CollectorLocationService;
 import com.bynexlabs.bankingbackend.service.LoginAttemptService;
+import com.bynexlabs.bankingbackend.service.SessionService;
 import com.bynexlabs.bankingbackend.service.StaffService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,7 +35,7 @@ class StaffControllerTest {
     private AuthenticatedStaffProvider staffProvider;
 
     @Mock
-    private CollectorDeviceService collectorDeviceService;
+    private SessionService sessionService;
 
     @Mock
     private CollectorLocationService locationService;

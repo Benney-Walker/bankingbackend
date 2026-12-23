@@ -21,14 +21,14 @@ public class CustomAuthEntryPoint implements AuthenticationEntryPoint {
     // describe why a token failed, which helps an attacker.
     static final String SIGN_IN_REQUIRED_MESSAGE = "Sign in required, or your session has expired";
 
-    private final JsonErrorResponder jsonErrorResponder;
+    private final ErrorBodyFactory errorBodyFactory;
 
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,
                          AuthenticationException authException) throws IOException {
         log.warn("Unauthorized request to {} {}: {}",
                 request.getMethod(), request.getRequestURI(), authException.getMessage());
-        jsonErrorResponder.write(request, response, HttpStatus.UNAUTHORIZED, SIGN_IN_REQUIRED_MESSAGE,
+        errorBodyFactory.write(request, response, HttpStatus.UNAUTHORIZED, SIGN_IN_REQUIRED_MESSAGE,
                 ErrorCode.SIGN_IN_REQUIRED);
     }
 }

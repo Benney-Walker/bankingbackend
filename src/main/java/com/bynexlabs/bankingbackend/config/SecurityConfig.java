@@ -2,7 +2,7 @@ package com.bynexlabs.bankingbackend.config;
 
 import com.bynexlabs.bankingbackend.Utility.CustomAccessDeniedHandler;
 import com.bynexlabs.bankingbackend.Utility.CustomAuthEntryPoint;
-import com.bynexlabs.bankingbackend.Utility.JsonErrorResponder;
+import com.bynexlabs.bankingbackend.Utility.ErrorBodyFactory;
 import com.bynexlabs.bankingbackend.Utility.JwtAuthenticationFilter;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.service.ServiceStatusService;
@@ -51,7 +51,7 @@ public class SecurityConfig {
 
     private final ServiceStatusService serviceStatusService;
 
-    private final JsonErrorResponder jsonErrorResponder;
+    private final ErrorBodyFactory errorBodyFactory;
 
     // Browser origins allowed to call the API (comma-separated in app.cors.allowed-origins).
     // Origins never end with a slash; "https://example.app/" would never match a request.
@@ -127,7 +127,7 @@ public class SecurityConfig {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 ).addFilterAfter(
                         // Suspension is checked before any token, right after CORS (contract C.2.2).
-                        new ServiceSuspensionFilter(serviceStatusService, jsonErrorResponder),
+                        new ServiceSuspensionFilter(serviceStatusService, errorBodyFactory),
                         CorsFilter.class
                 ).addFilterBefore(
                         jwtAuthenticationFilter,

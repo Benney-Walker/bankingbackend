@@ -328,7 +328,7 @@ class KycServiceTest {
         when(kycRepository.findById(recordId)).thenReturn(Optional.of(record(KycStatus.PENDING)));
 
         assertThat(kycService.startAutomatedVerification(recordId))
-                .contains(new KycVerificationTask(recordId, "kyc/" + memberId + "/old.jpg"));
+                .contains("kyc/" + memberId + "/old.jpg");
     }
 
     @Test

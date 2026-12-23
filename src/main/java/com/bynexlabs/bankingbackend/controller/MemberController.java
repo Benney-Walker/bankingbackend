@@ -8,7 +8,6 @@ import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.constant.Roles;
-import com.bynexlabs.bankingbackend.service.KycDocumentRef;
 import com.bynexlabs.bankingbackend.service.KycService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
@@ -109,11 +108,11 @@ public class MemberController {
 
     @GetMapping("/members/{memberId}/kyc-document")
     public ResponseEntity<byte[]> getKycDocument(@PathVariable UUID memberId) {
-        KycDocumentRef document = kycService.findDocumentForViewer(
+        String documentKey = kycService.findDocumentForViewer(
                 memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.MANAGER));
-        byte[] content = kycService.downloadDocument(document);
+        byte[] content = kycService.downloadDocument(documentKey);
         return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(document.contentType()))
+                .contentType(MediaType.parseMediaType(KycService.contentTypeOf(documentKey)))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
                 // Identity documents must not be kept in browser or proxy caches.
                 .cacheControl(CacheControl.noStore())

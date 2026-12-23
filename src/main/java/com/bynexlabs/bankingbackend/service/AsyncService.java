@@ -96,14 +96,14 @@ public class AsyncService {
      */
     public void processKycVerification(KycVerificationEvent kycEvent) {
         UUID recordId = kycEvent.getKycRecordId();
-        Optional<KycVerificationTask> task = kycService.startAutomatedVerification(recordId);
-        if (task.isEmpty()) {
+        Optional<String> documentKey = kycService.startAutomatedVerification(recordId);
+        if (documentKey.isEmpty()) {
             return;
         }
 
         ExtractedIdDocument extracted;
         try {
-            byte[] document = storageService.downloadKycDocument(task.get().documentKey());
+            byte[] document = storageService.downloadKycDocument(documentKey.get());
             extracted = ocrService.extractIdDocument(document);
         } catch (Exception e) {
             // The document couldn't be read or analysed (storage/OCR outage, unreadable image):

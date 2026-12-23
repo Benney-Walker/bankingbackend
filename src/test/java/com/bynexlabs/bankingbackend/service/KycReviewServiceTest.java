@@ -176,10 +176,10 @@ class KycReviewServiceTest {
         when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(AGENT_ID, "kyc/m/doc.png")));
         when(storageService.downloadKycDocument("kyc/m/doc.png")).thenReturn(new byte[]{9, 9});
 
-        KycDocumentRef document = kycService.findDocumentForViewer(memberId, AGENT_ID, false);
-        byte[] content = kycService.downloadDocument(document);
+        String documentKey = kycService.findDocumentForViewer(memberId, AGENT_ID, false);
+        byte[] content = kycService.downloadDocument(documentKey);
 
-        assertThat(document.contentType()).isEqualTo("image/png");
+        assertThat(KycService.contentTypeOf(documentKey)).isEqualTo("image/png");
         assertThat(content).containsExactly(9, 9);
         verify(auditLogService).recordAs(AGENT_ID, AuditAction.KYC_DOCUMENT_VIEWED, AuditTargetType.MEMBER, memberId, null);
     }

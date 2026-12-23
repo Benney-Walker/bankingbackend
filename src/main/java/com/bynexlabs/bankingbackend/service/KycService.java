@@ -299,21 +299,20 @@ public class KycService {
     }
 
     /**
-     * Authorises the viewer, records the view in the audit log and resolves the document, in a
-     * short transaction. The caller then downloads it with downloadDocument, outside any
-     * transaction.
+     * Authorises the viewer, records the view in the audit log and returns the document's storage
+     * key, in a short transaction. The caller then downloads it with downloadDocument, outside any
+     * transaction; the key itself never leaves the backend.
      */
     @Transactional
-    public KycDocumentRef findDocumentForViewer(UUID memberId, String viewerStaffId, boolean viewerIsAdmin) {
+    public String findDocumentForViewer(UUID memberId, String viewerStaffId, boolean viewerIsAdmin) {
         MemberKycRecord record = visibleRecord(memberId, viewerStaffId, viewerIsAdmin);
-        String key = record.getDocumentUrl();
         // Identity documents are sensitive: record who opened which member's document.
         auditLogService.recordAs(viewerStaffId, AuditAction.KYC_DOCUMENT_VIEWED, AuditTargetType.MEMBER, memberId, null);
-        return new KycDocumentRef(memberId, key, contentTypeOf(key));
+        return record.getDocumentUrl();
     }
 
-    public byte[] downloadDocument(KycDocumentRef document) {
-        return storageService.downloadKycDocument(document.objectKey());
+    public byte[] downloadDocument(String documentKey) {
+        return storageService.downloadKycDocument(documentKey);
     }
 
     private MemberKycRecord visibleRecord(UUID memberId, String viewerStaffId, boolean viewerIsAdmin) {
@@ -331,7 +330,7 @@ public class KycService {
     }
 
     // Keys are written with the extension of the detected image type (KycUploadRules).
-    static String contentTypeOf(String objectKey) {
+    public static String contentTypeOf(String objectKey) {
         String key = objectKey.toLowerCase();
         if (key.endsWith(".png")) {
             return "image/png";
@@ -357,7 +356,8 @@ public class KycService {
     // ----- Automated verification steps (see class comment) -----
 
     @Transactional(readOnly = true)
-    public Optional<KycVerificationTask> startAutomatedVerification(UUID kycRecordId) {
+    /** The document's storage key, or nothing when the record is no longer PENDING. */
+    public Optional<String> startAutomatedVerification(UUID kycRecordId) {
         // With the outbox the record is always committed before its message is sent, so a
         // missing record is unexpected: throwing lets the message retry and then dead-letter.
         MemberKycRecord record = kycRepository.findById(kycRecordId)
@@ -366,7 +366,7 @@ public class KycService {
             log.info("KYC record {} is already {}; skipping automated verification", kycRecordId, record.getStatus());
             return Optional.empty();
         }
-        return Optional.of(new KycVerificationTask(record.getId(), extractKeyFromUrl(record.getDocumentUrl())));
+        return Optional.of(extractKeyFromUrl(record.getDocumentUrl()));
     }
 
     @Transactional

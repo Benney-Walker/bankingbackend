@@ -40,11 +40,13 @@ class LedgerServiceTest {
     // Deposit 120 (50 to shares), withdraw 30 with a 2 fee.
     @Test
     void balancesAreShownOnEachAccountsNormalSide() {
-        when(journalEntryRepo.totalsByAccount()).thenReturn(List.of(
+        // Built before the stubbing below: Mockito can't stub one mock while stubbing another.
+        List<AccountTotals> accounts = List.of(
                 totals("1010", "ASSET", "120", "30"),
                 totals("2010", "LIABILITY", "32", "70"),
                 totals("3010", "EQUITY", "0", "50"),
-                totals("4020", "REVENUE", "0", "2")));
+                totals("4020", "REVENUE", "0", "2"));
+        when(journalEntryRepo.totalsByAccount()).thenReturn(accounts);
 
         TrialBalanceResponse trialBalance = ledgerService.trialBalance();
 
@@ -57,7 +59,8 @@ class LedgerServiceTest {
 
     @Test
     void unequalTotalsAreFlagged() {
-        when(journalEntryRepo.totalsByAccount()).thenReturn(List.of(totals("1010", "ASSET", "10", "0")));
+        List<AccountTotals> accounts = List.of(totals("1010", "ASSET", "10", "0"));
+        when(journalEntryRepo.totalsByAccount()).thenReturn(accounts);
 
         assertThat(ledgerService.trialBalance().balanced()).isFalse();
     }

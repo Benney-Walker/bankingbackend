@@ -118,7 +118,7 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.refreshToken").value("Refresh token is required"));
+                .andExpect(jsonPath("$.message.refreshToken").value("Refresh token is required"));
         verifyNoInteractions(authService);
     }
 
@@ -138,7 +138,7 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"staffId\":\"900100\",\"code\":\"12ab\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.code").value("Reset code must be 6 digits"));
+                .andExpect(jsonPath("$.message.code").value("Reset code must be 6 digits"));
         verifyNoInteractions(passwordResetService);
     }
 
@@ -148,7 +148,7 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"newPassword\":\"short7!\",\"resetToken\":\"token\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.newPassword").exists());
+                .andExpect(jsonPath("$.message.newPassword").exists());
         verifyNoInteractions(passwordResetService);
     }
 }

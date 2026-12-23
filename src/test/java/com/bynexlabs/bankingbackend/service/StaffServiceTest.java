@@ -127,9 +127,9 @@ class StaffServiceTest {
 
     @Test
     void rejectsUnknownRoleBeforeSavingAnything() {
-        assertThatThrownBy(() -> staffService.addNewStaff(newStaff(List.of("AGENT", "MANAGER"))))
+        assertThatThrownBy(() -> staffService.addNewStaff(newStaff(List.of("AGENT", "SUPERVISOR"))))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageStartingWith("Invalid role: MANAGER");
+                .hasMessageStartingWith("Invalid role: SUPERVISOR");
         verifyNoInteractions(staffRepo, idGenerator, staffRolesRepo);
     }
 

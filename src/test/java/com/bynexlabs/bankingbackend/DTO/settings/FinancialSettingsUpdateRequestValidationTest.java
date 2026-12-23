@@ -93,6 +93,7 @@ class FinancialSettingsUpdateRequestValidationTest {
     void everyFieldIsRequired() {
         assertThat(invalidFields(new FinancialSettingsUpdateRequest()))
                 .containsExactlyInAnyOrder("initialShareAmount", "minFirstDeposit", "withdrawalMinBalance", "withdrawalDailyLimit",
-                        "withdrawalFeeEnabled", "withdrawalFeeType", "withdrawalFeeValue", "version");
+                        "withdrawalFeeEnabled", "withdrawalFeeType", "withdrawalFeeValue", "loanMinMembershipMonths",
+                        "version");
     }
 }

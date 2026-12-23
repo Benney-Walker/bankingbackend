@@ -5,9 +5,9 @@ import com.bynexlabs.bankingbackend.DTO.provisioning.ManagerInfo;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
 import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
-import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
+import com.bynexlabs.bankingbackend.exception.ValidationFailedException;
 import com.bynexlabs.bankingbackend.service.ProvisioningService;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -92,7 +92,7 @@ class ProvisioningControllerTest {
 
         assertThatThrownBy(() -> controller.provisionUnion(CONFIGURED_KEY, JOB_KEY,
                 request(managerWithGender("FEMALE"), branch(" "))))
-                .isInstanceOf(BadRequestException.class)
+                .isInstanceOf(ValidationFailedException.class)
                 .hasMessage("Branch name cannot be empty");
         verifyNoInteractions(provisioningService);
     }
@@ -103,7 +103,7 @@ class ProvisioningControllerTest {
 
         assertThatThrownBy(() -> controller.provisionUnion(CONFIGURED_KEY, JOB_KEY,
                 request(managerWithGender("OTHER"), branch("Tarkwa"))))
-                .isInstanceOf(BadRequestException.class)
+                .isInstanceOf(ValidationFailedException.class)
                 .hasMessage("Gender must be MALE or FEMALE");
         verifyNoInteractions(provisioningService);
     }

@@ -185,6 +185,8 @@ class StaffRolesAndStatusServiceTest {
     @Test
     void cannotRemoveAdministratorRoleFromLastActiveAdministrator() {
         given(staff(TARGET, StaffStatus.ACTIVE, Roles.MANAGER));
+        // Becoming AGENT runs the one-agent-per-branch check first; the branch has none.
+        when(branchRepo.lockById(branch.getId())).thenReturn(Optional.of(branch));
         when(staffRolesRepo.countOtherStaffWithRoleAndStatus(Roles.MANAGER, StaffStatus.ACTIVE, TARGET))
                 .thenReturn(0L);
 
@@ -199,7 +201,7 @@ class StaffRolesAndStatusServiceTest {
         given(staff(TARGET, StaffStatus.ACTIVE, Roles.AGENT));
 
         assertThatThrownBy(() -> staffService.updateStaffRoles(
-                TARGET, new StaffRolesRequest(List.of("MANAGER")), ACTING_ADMIN))
+                TARGET, new StaffRolesRequest(List.of("SUPERVISOR")), ACTING_ADMIN))
                 .isInstanceOf(BadRequestException.class);
         verify(staffRolesRepo, never()).saveAll(any());
     }

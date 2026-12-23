@@ -1,5 +1,7 @@
 package com.bynexlabs.bankingbackend.controller;
 
+import com.bynexlabs.bankingbackend.DTO.audit.AuditLogEntryResponse;
+import com.bynexlabs.bankingbackend.DTO.ledger.TrialBalanceResponse;
 import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
 import com.bynexlabs.bankingbackend.DTO.member.KycStatusRequest;
 import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
@@ -7,16 +9,21 @@ import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateProposalResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateRequest;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateStatusRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
+import com.bynexlabs.bankingbackend.constant.AuditAction;
+import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.constant.KycStatus;
 import com.bynexlabs.bankingbackend.constant.MemberUpdateStatus;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.models.Staff;
+import com.bynexlabs.bankingbackend.service.AuditLogService;
 import com.bynexlabs.bankingbackend.service.KycService;
+import com.bynexlabs.bankingbackend.service.LedgerService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -27,8 +34,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * Manager-only office endpoints (SecurityConfig): member changes and their review, KYC review,
+ * the audit log and the general ledger.
+ */
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/v1")
@@ -41,6 +53,10 @@ public class AdminController {
     private final KycService kycService;
 
     private final MemberUpdateProposalService memberUpdateProposalService;
+
+    private final AuditLogService auditLogService;
+
+    private final LedgerService ledgerService;
 
     /** Proposed member updates by status (default PENDING), newest first. */
     @GetMapping("/member-update-requests")
@@ -92,5 +108,27 @@ public class AdminController {
     public KycRecordResponse getKycRecord(@PathVariable UUID memberId) {
 
         return kycService.getKycRecord(memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.MANAGER));
+    }
+
+    /**
+     * Audit log entries, newest first (owner decisions 2026-11-24). Every filter is optional:
+     * from/to are instants (e.g. 2026-11-24T00:00:00Z), to exclusive.
+     */
+    @GetMapping("/audit-log-entries")
+    public PagedModel<AuditLogEntryResponse> auditLog(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String actorStaffId,
+            @RequestParam(required = false) AuditAction action,
+            @RequestParam(required = false) AuditTargetType targetType,
+            @RequestParam(required = false) String targetId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return auditLogService.search(from, to, actorStaffId, action, targetType, targetId, page, size);
+    }
+
+    @GetMapping("/ledger/trial-balance")
+    public TrialBalanceResponse trialBalance() {
+        return ledgerService.trialBalance();
     }
 }

@@ -5,7 +5,9 @@ import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateProposalResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateStatusRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.models.Staff;
+import com.bynexlabs.bankingbackend.service.AuditLogService;
 import com.bynexlabs.bankingbackend.service.KycService;
+import com.bynexlabs.bankingbackend.service.LedgerService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +47,12 @@ class AdminControllerTest {
 
     @Mock
     private MemberUpdateProposalService memberUpdateProposalService;
+
+    @Mock
+    private AuditLogService auditLogService;
+
+    @Mock
+    private LedgerService ledgerService;
 
     @InjectMocks
     private AdminController controller;

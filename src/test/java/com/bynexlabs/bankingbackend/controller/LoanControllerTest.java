@@ -6,6 +6,7 @@ import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.LoanApplicationService;
 import com.bynexlabs.bankingbackend.service.LoanProductService;
+import com.bynexlabs.bankingbackend.service.LoanService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,7 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class LoanAdminControllerTest {
+class LoanControllerTest {
 
     private static final UUID APPLICATION_ID = UUID.fromString("3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f");
 
@@ -41,8 +42,11 @@ class LoanAdminControllerTest {
     @Mock
     private LoanApplicationService applicationService;
 
+    @Mock
+    private LoanService loanService;
+
     @InjectMocks
-    private LoanAdminController controller;
+    private LoanController controller;
 
     private final Staff manager = Staff.builder().staffId("900100").build();
 

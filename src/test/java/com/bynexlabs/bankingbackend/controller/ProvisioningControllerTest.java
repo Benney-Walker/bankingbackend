@@ -4,11 +4,18 @@ import com.bynexlabs.bankingbackend.DTO.provisioning.BranchInfo;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ManagerInfo;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningRequest;
 import com.bynexlabs.bankingbackend.DTO.provisioning.ProvisioningResponse;
+import com.bynexlabs.bankingbackend.DTO.servicestatus.ServiceStatusCommandRequest;
+import com.bynexlabs.bankingbackend.DTO.servicestatus.ServiceStatusResponse;
+import com.bynexlabs.bankingbackend.DTO.servicestatus.VerifiedServiceStatusCommand;
 import com.bynexlabs.bankingbackend.Utility.ProvisioningKeyVerifier;
+import com.bynexlabs.bankingbackend.Utility.ServiceStatusCommandVerifier;
+import com.bynexlabs.bankingbackend.constant.ServiceStatus;
+import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
 import com.bynexlabs.bankingbackend.exception.ValidationFailedException;
 import com.bynexlabs.bankingbackend.service.ProvisioningService;
+import com.bynexlabs.bankingbackend.service.ServiceStatusService;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
@@ -19,6 +26,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
+
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,6 +45,12 @@ class ProvisioningControllerTest {
 
     @Mock
     private ProvisioningService provisioningService;
+
+    @Mock
+    private ServiceStatusCommandVerifier commandVerifier;
+
+    @Mock
+    private ServiceStatusService serviceStatusService;
 
     private ValidatorFactory validatorFactory;
 
@@ -108,8 +123,33 @@ class ProvisioningControllerTest {
         verifyNoInteractions(provisioningService);
     }
 
+    // --- service status (company backend contract C.2.2) ---
+
+    @Test
+    void verifiedCommandIsAppliedAndTheNewStatusReturned() {
+        VerifiedServiceStatusCommand command = new VerifiedServiceStatusCommand(
+                "jti-1", ServiceStatus.SUSPENDED, null, "5e8a2b1c", Instant.parse("2026-12-05T14:02:00Z"));
+        when(commandVerifier.verify("header.payload.signature")).thenReturn(command);
+        when(serviceStatusService.apply(command)).thenReturn(ServiceStatus.SUSPENDED);
+
+        ServiceStatusResponse response = controllerWithKey(CONFIGURED_KEY)
+                .applyServiceStatus(new ServiceStatusCommandRequest("header.payload.signature"));
+
+        assertThat(response).isEqualTo(new ServiceStatusResponse(ServiceStatus.SUSPENDED));
+    }
+
+    @Test
+    void bodyWithoutACommandIsMalformed() {
+        ProvisioningController controller = controllerWithKey(CONFIGURED_KEY);
+
+        assertThatThrownBy(() -> controller.applyServiceStatus(new ServiceStatusCommandRequest(" ")))
+                .isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(commandVerifier, serviceStatusService);
+    }
+
     private ProvisioningController controllerWithKey(String configuredKey) {
-        return new ProvisioningController(new ProvisioningKeyVerifier(configuredKey), validator, provisioningService);
+        return new ProvisioningController(new ProvisioningKeyVerifier(configuredKey), validator, provisioningService,
+                commandVerifier, serviceStatusService);
     }
 
     private static ProvisioningRequest request(ManagerInfo manager, BranchInfo branch) {

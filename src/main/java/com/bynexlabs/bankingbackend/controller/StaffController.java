@@ -1,8 +1,11 @@
 package com.bynexlabs.bankingbackend.controller;
 
+import com.bynexlabs.bankingbackend.DTO.location.LocationPointResponse;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.service.CollectorDeviceService;
+import com.bynexlabs.bankingbackend.service.CollectorLocationService;
+import com.bynexlabs.bankingbackend.service.LoginAttemptService;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffDetails;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffResponse;
 import com.bynexlabs.bankingbackend.DTO.staff.StaffRolesRequest;
@@ -12,6 +15,7 @@ import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.service.StaffService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,7 +25,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
+import java.util.List;
 
 @RequiredArgsConstructor
 @RestController
@@ -33,6 +41,10 @@ public class StaffController {
     private final AuthenticatedStaffProvider staffProvider;
 
     private final CollectorDeviceService collectorDeviceService;
+
+    private final CollectorLocationService locationService;
+
+    private final LoginAttemptService loginAttemptService;
 
     @GetMapping("/staff")
     public ResponseEntity<?> listStaff() {
@@ -59,6 +71,18 @@ public class StaffController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * A collector's location points for a day (default today), in time order, with payments placed
+     * on them. Agents see their own branch's collectors; managers all.
+     */
+    @GetMapping("/collectors/{collectorStaffId}/locations")
+    public List<LocationPointResponse> collectorTrail(@PathVariable String collectorStaffId,
+                                                      @RequestParam(required = false)
+                                                      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return locationService.trail(collectorStaffId, date, staffProvider.getStaff(),
+                staffProvider.hasRole(Roles.MANAGER));
+    }
+
     @GetMapping("/staff/{staffId}")
     public StaffResponse getStaff(@PathVariable String staffId) {
         return staffService.getStaff(staffId);
@@ -83,6 +107,12 @@ public class StaffController {
             return staffService.deactivateStaff(staffId, staffProvider.getStaffId());
         }
         return staffService.reactivateStaff(staffId);
+    }
+
+    /** Unlocks an account locked after 5 wrong passwords (managers only). 409 if it isn't locked. */
+    @DeleteMapping("/staff/{staffId}/lock")
+    public StaffResponse unlock(@PathVariable String staffId) {
+        return loginAttemptService.unlock(staffId, staffProvider.getStaffId());
     }
 
     @PostMapping("/staff")

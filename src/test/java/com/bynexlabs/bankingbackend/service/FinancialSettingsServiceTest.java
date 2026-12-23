@@ -5,7 +5,7 @@ import com.bynexlabs.bankingbackend.DTO.settings.FinancialSettingsUpdateRequest;
 import com.bynexlabs.bankingbackend.Repository.FinancialSettingsRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
-import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.InternalServerError;
@@ -58,7 +58,7 @@ class FinancialSettingsServiceTest {
                 .withdrawalMinBalance(new BigDecimal("20.0000"))
                 .withdrawalDailyLimit(new BigDecimal("10000.0000"))
                 .withdrawalFeeEnabled(true)
-                .withdrawalFeeType(WithdrawalFeeType.FLAT)
+                .withdrawalFeeType(FeeType.FLAT)
                 .withdrawalFeeValue(new BigDecimal("2.0000"))
                 .loanMinMembershipMonths(3)
                 .version(0L)
@@ -73,7 +73,7 @@ class FinancialSettingsServiceTest {
                 .withdrawalMinBalance(new BigDecimal("20"))
                 .withdrawalDailyLimit(new BigDecimal("10000"))
                 .withdrawalFeeEnabled(true)
-                .withdrawalFeeType(WithdrawalFeeType.FLAT)
+                .withdrawalFeeType(FeeType.FLAT)
                 .withdrawalFeeValue(new BigDecimal("2"))
                 .loanMinMembershipMonths(3)
                 .version(0L);
@@ -86,7 +86,7 @@ class FinancialSettingsServiceTest {
         FinancialSettingsResponse response = service.getSettings();
 
         assertThat(response.initialShareAmount()).isEqualByComparingTo("50");
-        assertThat(response.withdrawalFeeType()).isEqualTo(WithdrawalFeeType.FLAT);
+        assertThat(response.withdrawalFeeType()).isEqualTo(FeeType.FLAT);
         assertThat(response.version()).isZero();
     }
 
@@ -110,12 +110,12 @@ class FinancialSettingsServiceTest {
 
         FinancialSettingsResponse response = service.updateSettings(sameAsSeeded()
                 .initialShareAmount(new BigDecimal("60"))
-                .withdrawalFeeType(WithdrawalFeeType.PERCENTAGE)
+                .withdrawalFeeType(FeeType.PERCENTAGE)
                 .withdrawalFeeValue(new BigDecimal("1.5"))
                 .build(), "900100");
 
         assertThat(settings.getInitialShareAmount()).isEqualByComparingTo("60");
-        assertThat(settings.getWithdrawalFeeType()).isEqualTo(WithdrawalFeeType.PERCENTAGE);
+        assertThat(settings.getWithdrawalFeeType()).isEqualTo(FeeType.PERCENTAGE);
         assertThat(settings.getWithdrawalFeeValue()).isEqualByComparingTo("1.5");
         assertThat(settings.getUpdatedBy()).isEqualTo("900100");
         assertThat(settings.getUpdatedAt()).isEqualTo(NOW);
@@ -153,7 +153,7 @@ class FinancialSettingsServiceTest {
     @Test
     void percentageFeeAboveOneHundredIsRejectedBeforeAnyDatabaseWork() {
         assertThatThrownBy(() -> service.updateSettings(sameAsSeeded()
-                .withdrawalFeeType(WithdrawalFeeType.PERCENTAGE)
+                .withdrawalFeeType(FeeType.PERCENTAGE)
                 .withdrawalFeeValue(new BigDecimal("100.01"))
                 .build(), "900100"))
                 .isInstanceOf(BadRequestException.class)

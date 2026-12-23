@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
-import com.bynexlabs.bankingbackend.constant.LoanFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.models.AmortizationSchedule;
 
 import java.math.BigDecimal;
@@ -32,8 +32,8 @@ public final class LoanRules {
                 .divide(MONTHS_IN_YEAR, 2, RoundingMode.HALF_UP);
     }
 
-    public static BigDecimal processingFee(LoanFeeType type, BigDecimal value, BigDecimal amount) {
-        if (type == LoanFeeType.PERCENTAGE) {
+    public static BigDecimal processingFee(FeeType type, BigDecimal value, BigDecimal amount) {
+        if (type == FeeType.PERCENTAGE) {
             return amount.multiply(value).divide(HUNDRED, 2, RoundingMode.HALF_UP);
         }
         return value;

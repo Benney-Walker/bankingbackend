@@ -1,7 +1,7 @@
 package com.bynexlabs.bankingbackend.models;
 
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.constant.InterestType;
-import com.bynexlabs.bankingbackend.constant.LoanFeeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -63,7 +63,7 @@ public class LoanProduct {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "processing_fee_type", nullable = false, length = 20)
-    private LoanFeeType processingFeeType;
+    private FeeType processingFeeType;
 
     /** GHS for FLAT, a percent (at most 100) for PERCENTAGE. Taken from the payout. */
     @Column(name = "processing_fee_value", nullable = false, precision = 19, scale = 4)

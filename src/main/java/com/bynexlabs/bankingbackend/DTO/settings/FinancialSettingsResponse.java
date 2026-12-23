@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.settings;
 
-import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.models.FinancialSettings;
 
 import java.math.BigDecimal;
@@ -16,7 +16,7 @@ public record FinancialSettingsResponse(
         BigDecimal withdrawalMinBalance,
         BigDecimal withdrawalDailyLimit,
         boolean withdrawalFeeEnabled,
-        WithdrawalFeeType withdrawalFeeType,
+        FeeType withdrawalFeeType,
         BigDecimal withdrawalFeeValue,
         int loanMinMembershipMonths,
         long version,

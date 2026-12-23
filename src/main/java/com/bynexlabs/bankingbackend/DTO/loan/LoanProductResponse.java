@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.loan;
 
-import com.bynexlabs.bankingbackend.constant.LoanFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.models.LoanProduct;
 
 import java.math.BigDecimal;
@@ -8,7 +8,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 public record LoanProductResponse(Integer id, String name, BigDecimal interestRatePercent, BigDecimal minAmount,
-                                  BigDecimal maxAmount, Integer maxTermMonths, LoanFeeType processingFeeType,
+                                  BigDecimal maxAmount, Integer maxTermMonths, FeeType processingFeeType,
                                   BigDecimal processingFeeValue, Integer guarantorsRequired, boolean active,
                                   LocalDateTime updatedAt, String updatedBy) {
 

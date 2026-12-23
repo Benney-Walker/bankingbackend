@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.models;
 
-import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -55,7 +55,7 @@ public class FinancialSettings {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "withdrawal_fee_type", nullable = false, length = 20)
-    private WithdrawalFeeType withdrawalFeeType;
+    private FeeType withdrawalFeeType;
 
     @Column(name = "withdrawal_fee_value", nullable = false, precision = 19, scale = 4)
     private BigDecimal withdrawalFeeValue;

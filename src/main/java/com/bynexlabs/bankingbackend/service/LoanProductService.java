@@ -6,8 +6,8 @@ import com.bynexlabs.bankingbackend.Repository.LoanProductRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.constant.InterestType;
-import com.bynexlabs.bankingbackend.constant.LoanFeeType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
@@ -132,11 +132,11 @@ public class LoanProductService {
             throw new BadRequestException(ErrorCode.MAX_AMOUNT_BELOW_MIN,
                     "The maximum amount can't be less than the minimum amount");
         }
-        if (request.getProcessingFeeType() == LoanFeeType.PERCENTAGE && request.getProcessingFeeValue().compareTo(HUNDRED) >= 0) {
+        if (request.getProcessingFeeType() == FeeType.PERCENTAGE && request.getProcessingFeeValue().compareTo(HUNDRED) >= 0) {
             throw new BadRequestException(ErrorCode.PROCESSING_FEE_PERCENT_TOO_HIGH,
                     "A percentage processing fee must be below 100");
         }
-        if (request.getProcessingFeeType() == LoanFeeType.FLAT && request.getProcessingFeeValue().compareTo(request.getMinAmount()) >= 0) {
+        if (request.getProcessingFeeType() == FeeType.FLAT && request.getProcessingFeeValue().compareTo(request.getMinAmount()) >= 0) {
             throw new BadRequestException(ErrorCode.FLAT_FEE_TOO_HIGH,
                     "A flat processing fee must be less than the minimum amount, or nothing would be paid out");
         }

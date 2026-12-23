@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.loan;
 
-import com.bynexlabs.bankingbackend.constant.LoanFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
@@ -50,7 +50,7 @@ public class LoanProductRequest {
     private Integer maxTermMonths;
 
     @NotNull(message = "Processing fee type is required (FLAT or PERCENTAGE)")
-    private LoanFeeType processingFeeType;
+    private FeeType processingFeeType;
 
     @NotNull(message = "Processing fee value is required (0 for none)")
     @PositiveOrZero(message = "Processing fee can't be negative")

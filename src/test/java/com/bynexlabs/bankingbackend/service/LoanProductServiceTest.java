@@ -5,8 +5,8 @@ import com.bynexlabs.bankingbackend.DTO.loan.LoanProductResponse;
 import com.bynexlabs.bankingbackend.Repository.LoanProductRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.constant.InterestType;
-import com.bynexlabs.bankingbackend.constant.LoanFeeType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.models.LoanProduct;
@@ -47,7 +47,7 @@ class LoanProductServiceTest {
     private static LoanProductRequest request() {
         return LoanProductRequest.builder().name(" Susu Loan ").interestRatePercent(new BigDecimal("12.5"))
                 .minAmount(new BigDecimal("100")).maxAmount(new BigDecimal("5000")).maxTermMonths(12)
-                .processingFeeType(LoanFeeType.PERCENTAGE).processingFeeValue(new BigDecimal("2")).guarantorsRequired(1)
+                .processingFeeType(FeeType.PERCENTAGE).processingFeeValue(new BigDecimal("2")).guarantorsRequired(1)
                 .active(true).build();
     }
 
@@ -91,7 +91,7 @@ class LoanProductServiceTest {
     @Test
     void flatFeeMustLeaveSomethingToPayOut() {
         LoanProductRequest request = request();
-        request.setProcessingFeeType(LoanFeeType.FLAT);
+        request.setProcessingFeeType(FeeType.FLAT);
         request.setProcessingFeeValue(new BigDecimal("100"));
 
         assertThatThrownBy(() -> service.create(request, "900001")).isInstanceOf(BadRequestException.class);
@@ -101,7 +101,7 @@ class LoanProductServiceTest {
     void updateWithNoChangesIsNotAudited() {
         LoanProduct product = LoanProduct.builder().id(7).name("Susu Loan").baseInterestRate(new BigDecimal("0.1250"))
                 .minAmount(new BigDecimal("100")).maxAmount(new BigDecimal("5000")).maxTermMonths(12)
-                .processingFeeType(LoanFeeType.PERCENTAGE).processingFeeValue(new BigDecimal("2")).guarantorsRequired(1)
+                .processingFeeType(FeeType.PERCENTAGE).processingFeeValue(new BigDecimal("2")).guarantorsRequired(1)
                 .isActive(true).updatedAt(LocalDateTime.of(2026, 11, 1, 9, 0)).build();
         when(productRepo.findById(7)).thenReturn(Optional.of(product));
 
@@ -114,7 +114,7 @@ class LoanProductServiceTest {
     void switchingAProductOffIsAudited() {
         LoanProduct product = LoanProduct.builder().id(7).name("Susu Loan").baseInterestRate(new BigDecimal("0.1250"))
                 .minAmount(new BigDecimal("100")).maxAmount(new BigDecimal("5000")).maxTermMonths(12)
-                .processingFeeType(LoanFeeType.PERCENTAGE).processingFeeValue(new BigDecimal("2")).guarantorsRequired(1)
+                .processingFeeType(FeeType.PERCENTAGE).processingFeeValue(new BigDecimal("2")).guarantorsRequired(1)
                 .isActive(true).build();
         when(productRepo.findById(7)).thenReturn(Optional.of(product));
         LoanProductRequest request = request();

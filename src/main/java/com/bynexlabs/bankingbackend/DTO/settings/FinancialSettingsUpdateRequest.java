@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.settings;
 
-import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
@@ -47,7 +47,7 @@ public class FinancialSettingsUpdateRequest {
     private Boolean withdrawalFeeEnabled;
 
     @NotNull(message = "Withdrawal fee type is required (FLAT or PERCENTAGE)")
-    private WithdrawalFeeType withdrawalFeeType;
+    private FeeType withdrawalFeeType;
 
     @NotNull(message = "Withdrawal fee value is required")
     @PositiveOrZero(message = "Withdrawal fee value can't be negative")

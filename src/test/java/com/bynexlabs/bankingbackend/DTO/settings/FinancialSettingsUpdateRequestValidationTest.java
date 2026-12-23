@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.DTO.settings;
 
-import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -38,7 +38,7 @@ class FinancialSettingsUpdateRequestValidationTest {
                 .withdrawalMinBalance(new BigDecimal("20"))
                 .withdrawalDailyLimit(new BigDecimal("10000"))
                 .withdrawalFeeEnabled(true)
-                .withdrawalFeeType(WithdrawalFeeType.FLAT)
+                .withdrawalFeeType(FeeType.FLAT)
                 .withdrawalFeeValue(new BigDecimal("2"))
                 .loanMinMembershipMonths(3)
                 .version(0L);

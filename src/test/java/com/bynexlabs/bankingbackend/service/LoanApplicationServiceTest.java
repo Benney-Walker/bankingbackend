@@ -16,8 +16,8 @@ import com.bynexlabs.bankingbackend.constant.AmountPart;
 import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.constant.LoanAccountStatus;
-import com.bynexlabs.bankingbackend.constant.LoanFeeType;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
@@ -96,7 +96,7 @@ class LoanApplicationServiceTest {
             .currentBalance(new BigDecimal("50")).availableBalance(new BigDecimal("50")).build();
     private final LoanProduct product = LoanProduct.builder().id(1).name("Susu Loan").baseInterestRate(new BigDecimal("0.1000"))
             .minAmount(new BigDecimal("100")).maxAmount(new BigDecimal("5000")).maxTermMonths(12)
-            .processingFeeType(LoanFeeType.FLAT).processingFeeValue(new BigDecimal("20")).guarantorsRequired(1)
+            .processingFeeType(FeeType.FLAT).processingFeeValue(new BigDecimal("20")).guarantorsRequired(1)
             .isActive(true).build();
 
     private Member member(String first, String last, LocalDateTime joined) {

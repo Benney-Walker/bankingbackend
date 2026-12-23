@@ -6,7 +6,7 @@ import com.bynexlabs.bankingbackend.Repository.FinancialSettingsRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
-import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.InternalServerError;
@@ -67,7 +67,7 @@ public class FinancialSettingsService {
             throw new BadRequestException(ErrorCode.MIN_FIRST_DEPOSIT_BELOW_SHARE_AMOUNT,
                     "The minimum first deposit can't be less than the initial share amount");
         }
-        if (request.getWithdrawalFeeType() == WithdrawalFeeType.PERCENTAGE
+        if (request.getWithdrawalFeeType() == FeeType.PERCENTAGE
                 && request.getWithdrawalFeeValue().compareTo(MAX_PERCENTAGE) > 0) {
             throw new BadRequestException(ErrorCode.WITHDRAWAL_FEE_PERCENT_TOO_HIGH,
                     "A percentage withdrawal fee can't be more than 100");

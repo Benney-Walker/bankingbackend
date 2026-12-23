@@ -1,6 +1,6 @@
 package com.bynexlabs.bankingbackend.Utility;
 
-import com.bynexlabs.bankingbackend.constant.LoanFeeType;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.constant.ScheduleStatus;
 import com.bynexlabs.bankingbackend.models.AmortizationSchedule;
 import org.junit.jupiter.api.Test;
@@ -24,8 +24,8 @@ class LoanRulesTest {
 
     @Test
     void processingFeeIsFlatOrAPercentageOfTheLoan() {
-        assertThat(LoanRules.processingFee(LoanFeeType.FLAT, new BigDecimal("20"), new BigDecimal("1000"))).isEqualByComparingTo("20");
-        assertThat(LoanRules.processingFee(LoanFeeType.PERCENTAGE, new BigDecimal("2.5"), new BigDecimal("1001"))).isEqualByComparingTo("25.03");
+        assertThat(LoanRules.processingFee(FeeType.FLAT, new BigDecimal("20"), new BigDecimal("1000"))).isEqualByComparingTo("20");
+        assertThat(LoanRules.processingFee(FeeType.PERCENTAGE, new BigDecimal("2.5"), new BigDecimal("1001"))).isEqualByComparingTo("25.03");
     }
 
     // The installments add up exactly; the last one carries the rounding.

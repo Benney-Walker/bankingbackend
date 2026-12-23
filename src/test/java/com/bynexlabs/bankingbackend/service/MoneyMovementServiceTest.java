@@ -8,11 +8,11 @@ import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
-import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.models.FinancialSettings;
@@ -91,7 +91,7 @@ class MoneyMovementServiceTest {
                 .withdrawalMinBalance(new BigDecimal("20"))
                 .withdrawalDailyLimit(new BigDecimal("10000"))
                 .withdrawalFeeEnabled(true)
-                .withdrawalFeeType(WithdrawalFeeType.FLAT)
+                .withdrawalFeeType(FeeType.FLAT)
                 .withdrawalFeeValue(new BigDecimal("2"))
                 .build();
     }
@@ -377,7 +377,7 @@ class MoneyMovementServiceTest {
     @Test
     void percentageFeeIsRoundedToTwoDecimalPlaces() {
         FinancialSettings settings = settings();
-        settings.setWithdrawalFeeType(WithdrawalFeeType.PERCENTAGE);
+        settings.setWithdrawalFeeType(FeeType.PERCENTAGE);
         settings.setWithdrawalFeeValue(new BigDecimal("1.5"));
         MemberAccount current = account(member(), "1000000002", AccountType.CURRENT, "1000");
         when(accountLockService.lockForTransaction("1000000002")).thenReturn(current);
@@ -536,7 +536,7 @@ class MoneyMovementServiceTest {
 
     // --- the withdrawal fee ---
 
-    private static FinancialSettings feeSettings(boolean enabled, WithdrawalFeeType type, String value) {
+    private static FinancialSettings feeSettings(boolean enabled, FeeType type, String value) {
         return FinancialSettings.builder()
                 .withdrawalFeeEnabled(enabled)
                 .withdrawalFeeType(type)
@@ -546,24 +546,24 @@ class MoneyMovementServiceTest {
 
     @Test
     void withdrawalFeeIsZeroWhenSwitchedOff() {
-        assertThat(MoneyMovementService.withdrawalFee(feeSettings(false, WithdrawalFeeType.FLAT, "2"), new BigDecimal("100")))
+        assertThat(MoneyMovementService.withdrawalFee(feeSettings(false, FeeType.FLAT, "2"), new BigDecimal("100")))
                 .isEqualByComparingTo("0");
     }
 
     @Test
     void flatWithdrawalFeeIsTheSameWhateverTheAmount() {
-        assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, WithdrawalFeeType.FLAT, "2"), new BigDecimal("5000")))
+        assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, FeeType.FLAT, "2"), new BigDecimal("5000")))
                 .isEqualByComparingTo("2");
     }
 
     // Owner decision 2026-11-14: percentage fees are rounded to 2 decimal places (half up).
     @Test
     void percentageWithdrawalFeeIsRoundedToTwoDecimalPlaces() {
-        assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, WithdrawalFeeType.PERCENTAGE, "1.5"),
+        assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, FeeType.PERCENTAGE, "1.5"),
                 new BigDecimal("333.33"))).isEqualTo(new BigDecimal("5.00"));
-        assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, WithdrawalFeeType.PERCENTAGE, "1"),
+        assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, FeeType.PERCENTAGE, "1"),
                 new BigDecimal("10.50"))).isEqualTo(new BigDecimal("0.11"));
-        assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, WithdrawalFeeType.PERCENTAGE, "1"),
+        assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, FeeType.PERCENTAGE, "1"),
                 new BigDecimal("10.40"))).isEqualTo(new BigDecimal("0.10"));
     }
 }

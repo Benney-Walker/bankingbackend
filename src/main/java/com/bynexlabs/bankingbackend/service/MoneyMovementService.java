@@ -10,10 +10,10 @@ import com.bynexlabs.bankingbackend.Utility.MoneyRules;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
-import com.bynexlabs.bankingbackend.constant.WithdrawalFeeType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
@@ -360,7 +360,7 @@ public class MoneyMovementService {
         if (!settings.isWithdrawalFeeEnabled()) {
             return BigDecimal.ZERO;
         }
-        if (settings.getWithdrawalFeeType() == WithdrawalFeeType.PERCENTAGE) {
+        if (settings.getWithdrawalFeeType() == FeeType.PERCENTAGE) {
             return amount.multiply(settings.getWithdrawalFeeValue())
                     .divide(HUNDRED, 2, RoundingMode.HALF_UP);
         }

@@ -171,9 +171,13 @@ public class KycService {
         }));
     }
 
-    /** Owner rule (2026-11-07): only an ADMINISTRATOR approves or rejects KYC manually. */
+    /**
+     * Managers review any member's KYC; agents only members of their own branch, including members
+     * they registered themselves (owner, 2026-12-24, to share the review load). The audit log
+     * records who decided.
+     */
     @Transactional
-    public KycRecordResponse approveKycInfoManually(UUID memberId, Staff staff) {
+    public KycRecordResponse approveKycInfoManually(UUID memberId, Staff staff, boolean reviewerIsManager) {
         if (staff == null) {
             // JwtAuthenticationFilter already rejects inactive staff; this guards against a
             // staff record that disappeared mid-request.
@@ -183,6 +187,7 @@ public class KycService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.MEMBER_NOT_FOUND,
                         "Could not find membership record to update"));
+        requireOwnBranchUnlessManager(member, staff, reviewerIsManager);
         MemberKycRecord kycRecord = reviewableRecord(memberId);
 
         memberAccountService.activateMemberAccounts(member, kycRecord, VerificationMethod.MANUAL, staff);
@@ -197,7 +202,7 @@ public class KycService {
      * who registered the member can then upload a clearer document.
      */
     @Transactional
-    public KycRecordResponse rejectKycManually(UUID memberId, String reason, Staff staff) {
+    public KycRecordResponse rejectKycManually(UUID memberId, String reason, Staff staff, boolean reviewerIsManager) {
         if (reason == null || reason.isBlank()) {
             throw new BadRequestException(ErrorCode.REJECTION_REASON_REQUIRED, "A rejection reason is required");
         }
@@ -205,15 +210,16 @@ public class KycService {
             throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
                     "Staff account not found or inactive");
         }
-        memberRepository.findById(memberId)
+        Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.MEMBER_NOT_FOUND,
                         "Could not find membership record to update"));
+        requireOwnBranchUnlessManager(member, staff, reviewerIsManager);
         MemberKycRecord kycRecord = reviewableRecord(memberId);
 
         kycRecord.setStatus(KycStatus.REJECTED);
         kycRecord.setRejectionReason(reason);
         kycRecord.setVerificationMethod(VerificationMethod.MANUAL);
-        // verified_by holds the reviewing administrator for either outcome.
+        // verified_by holds the reviewer for either outcome.
         kycRecord.setStaff(staff);
         kycRepository.save(kycRecord);
         auditLogService.recordAs(staff.getStaffId(), AuditAction.KYC_REJECTED, AuditTargetType.MEMBER, memberId,
@@ -238,14 +244,14 @@ public class KycService {
     }
 
     // ----- Review list, record details and document viewing (roadmap 3.7) -----
-    // Owner rules (2026-11-07): administrators see every member's KYC; agents only members they
-    // registered. Approving and rejecting stays administrator-only (above).
+    // Managers see every member's KYC; agents their own branch's members (owner, 2026-12-24;
+    // before, only members they registered), the same scope as approving and rejecting above.
 
     static final int MAX_PAGE_SIZE = 100;
 
     @Transactional(readOnly = true)
     public PagedModel<KycRecordResponse> listForReview(String status, int page, int size,
-                                                       String viewerStaffId, boolean viewerIsAdmin) {
+                                                       Staff viewer, boolean viewerIsManager) {
         KycStatus kycStatus = parseStatus(status);
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestException(ErrorCode.PAGE_OUT_OF_RANGE,
@@ -253,15 +259,15 @@ public class KycService {
         }
         // Oldest first, so the review list works as a queue.
         PageRequest pageRequest = PageRequest.of(page, size, Sort.by("createdAt"));
-        Page<MemberKycRecord> records = viewerIsAdmin
+        Page<MemberKycRecord> records = viewerIsManager
                 ? kycRepository.findByStatus(kycStatus, pageRequest)
-                : kycRepository.findByStatusAndMember_RegisteredBy_StaffId(kycStatus, viewerStaffId, pageRequest);
+                : kycRepository.findByStatusAndMember_Branch_Id(kycStatus, branchIdOf(viewer), pageRequest);
         return new PagedModel<>(records.map(KycRecordResponse::from));
     }
 
     @Transactional(readOnly = true)
-    public KycRecordResponse getKycRecord(UUID memberId, String viewerStaffId, boolean viewerIsAdmin) {
-        return KycRecordResponse.from(visibleRecord(memberId, viewerStaffId, viewerIsAdmin));
+    public KycRecordResponse getKycRecord(UUID memberId, Staff viewer, boolean viewerIsManager) {
+        return KycRecordResponse.from(visibleRecord(memberId, viewer, viewerIsManager));
     }
 
     /**
@@ -270,10 +276,11 @@ public class KycService {
      * transaction; the key itself never leaves the backend.
      */
     @Transactional
-    public String findDocumentForViewer(UUID memberId, String viewerStaffId, boolean viewerIsAdmin) {
-        MemberKycRecord record = visibleRecord(memberId, viewerStaffId, viewerIsAdmin);
+    public String findDocumentForViewer(UUID memberId, Staff viewer, boolean viewerIsManager) {
+        MemberKycRecord record = visibleRecord(memberId, viewer, viewerIsManager);
         // Identity documents are sensitive: record who opened which member's document.
-        auditLogService.recordAs(viewerStaffId, AuditAction.KYC_DOCUMENT_VIEWED, AuditTargetType.MEMBER, memberId, null);
+        auditLogService.recordAs(viewer.getStaffId(), AuditAction.KYC_DOCUMENT_VIEWED, AuditTargetType.MEMBER,
+                memberId, null);
         return record.getDocumentUrl();
     }
 
@@ -281,18 +288,31 @@ public class KycService {
         return storageService.downloadKycDocument(documentKey);
     }
 
-    private MemberKycRecord visibleRecord(UUID memberId, String viewerStaffId, boolean viewerIsAdmin) {
+    private MemberKycRecord visibleRecord(UUID memberId, Staff viewer, boolean viewerIsManager) {
+        if (viewer == null) {
+            throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
+                    "Staff account not found or inactive");
+        }
         MemberKycRecord record = kycRepository.findByMember_Id(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.KYC_RECORD_NOT_FOUND,
                         "No KYC record for this member"));
-        if (!viewerIsAdmin) {
-            Staff registeredBy = record.getMember().getRegisteredBy();
-            if (registeredBy == null || viewerStaffId == null || !viewerStaffId.equals(registeredBy.getStaffId())) {
-                throw new ForbiddenException(ErrorCode.KYC_RECORD_NOT_YOURS,
-                        "You can only view KYC records of members you registered");
-            }
-        }
+        requireOwnBranchUnlessManager(record.getMember(), viewer, viewerIsManager);
         return record;
+    }
+
+    private static void requireOwnBranchUnlessManager(Member member, Staff staff, boolean isManager) {
+        if (isManager) {
+            return;
+        }
+        UUID memberBranchId = member.getBranch() == null ? null : member.getBranch().getId();
+        if (memberBranchId == null || !memberBranchId.equals(branchIdOf(staff))) {
+            throw new ForbiddenException(ErrorCode.MEMBER_NOT_IN_YOUR_BRANCH,
+                    "You can only review KYC for members of your own branch");
+        }
+    }
+
+    private static UUID branchIdOf(Staff staff) {
+        return staff.getBranch() == null ? null : staff.getBranch().getId();
     }
 
     // Keys are written with the extension of the detected image type (KycUploadRules).

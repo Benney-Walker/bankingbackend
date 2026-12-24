@@ -13,6 +13,7 @@ import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.KycDocumentType;
 import com.bynexlabs.bankingbackend.constant.KycStatus;
 import com.bynexlabs.bankingbackend.constant.VerificationMethod;
+import com.bynexlabs.bankingbackend.models.Branch;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberKycRecord;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -281,11 +282,11 @@ class KycServiceTest {
         verify(storageService).deleteKycDocument("kyc/" + memberId + "/old.jpg");
     }
 
-    // --- manual review (ADMINISTRATOR only, enforced on the controller) ---
+    // --- manual review (managers any member; agents their own branch) ---
 
     @Test
     void manualApprovalWithoutStaffIsUnauthorized() {
-        assertThatThrownBy(() -> kycService.approveKycInfoManually(memberId, null))
+        assertThatThrownBy(() -> kycService.approveKycInfoManually(memberId, null, true))
                 .isInstanceOf(UnauthorizedException.class);
         verifyNoInteractions(memberAccountService);
     }
@@ -295,21 +296,21 @@ class KycServiceTest {
         when(memberRepository.findById(memberId)).thenReturn(Optional.of(member(registrar)));
         when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> kycService.approveKycInfoManually(memberId, admin))
+        assertThatThrownBy(() -> kycService.approveKycInfoManually(memberId, admin, true))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("This member has not submitted a KYC document yet");
         verifyNoInteractions(memberAccountService);
     }
 
     @Test
-    void manualApprovalActivatesWithTheApprovingAdministrator() {
+    void manualApprovalActivatesWithTheApprovingManager() {
         Member member = member(registrar);
         MemberKycRecord record = record(KycStatus.MANUAL_REVIEW);
         when(memberRepository.findById(memberId)).thenReturn(Optional.of(member));
         when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record));
         when(kycRepository.lockById(recordId)).thenReturn(Optional.of(record));
 
-        kycService.approveKycInfoManually(memberId, admin);
+        kycService.approveKycInfoManually(memberId, admin, true);
 
         verify(memberAccountService).activateMemberAccounts(eq(member), eq(record), eq(VerificationMethod.MANUAL), eq(admin));
         verify(auditLogService).recordAs("900100", AuditAction.KYC_APPROVED, AuditTargetType.MEMBER, memberId,
@@ -323,9 +324,9 @@ class KycServiceTest {
         when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(rejected));
         when(kycRepository.lockById(recordId)).thenReturn(Optional.of(rejected));
 
-        assertThatThrownBy(() -> kycService.approveKycInfoManually(memberId, admin))
+        assertThatThrownBy(() -> kycService.approveKycInfoManually(memberId, admin, true))
                 .isInstanceOf(ConflictException.class);
-        assertThatThrownBy(() -> kycService.rejectKycManually(memberId, "Blurry", admin))
+        assertThatThrownBy(() -> kycService.rejectKycManually(memberId, "Blurry", admin, true))
                 .isInstanceOf(ConflictException.class);
         verifyNoInteractions(memberAccountService);
     }
@@ -337,7 +338,7 @@ class KycServiceTest {
         when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record));
         when(kycRepository.lockById(recordId)).thenReturn(Optional.of(record));
 
-        KycRecordResponse response = kycService.rejectKycManually(memberId, "Photo is blurry; date of birth unreadable", admin);
+        KycRecordResponse response = kycService.rejectKycManually(memberId, "Photo is blurry; date of birth unreadable", admin, true);
 
         // The answer is the changed KYC record.
         assertThat(response.getStatus()).isEqualTo(KycStatus.REJECTED);
@@ -355,10 +356,48 @@ class KycServiceTest {
     // Owner decision 2026-12-22: the merged PATCH .../kyc/status needs a reason only for REJECTED.
     @Test
     void manualRejectionWithoutAReasonIsRefusedBeforeAnythingChanges() {
-        assertThatThrownBy(() -> kycService.rejectKycManually(memberId, " ", admin))
+        assertThatThrownBy(() -> kycService.rejectKycManually(memberId, " ", admin, true))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("A rejection reason is required")
                 .extracting("code").isEqualTo(ErrorCode.REJECTION_REASON_REQUIRED);
         verifyNoInteractions(kycRepository, auditLogService);
+    }
+
+    // Owner decision 2026-12-24: agents review their own branch's members, including members they
+    // registered themselves (a branch has only one active agent).
+    @Test
+    void agentApprovesTheirOwnBranchsMemberEvenOneTheyRegistered() {
+        Branch tarkwa = Branch.builder().id(UUID.randomUUID()).name("TARKWA").build();
+        Staff tarkwaAgent = Staff.builder().id(UUID.randomUUID()).staffId("900105").branch(tarkwa).build();
+        Member member = member(tarkwaAgent);
+        member.setBranch(tarkwa);
+        MemberKycRecord record = record(KycStatus.MANUAL_REVIEW);
+        when(memberRepository.findById(memberId)).thenReturn(Optional.of(member));
+        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record));
+        when(kycRepository.lockById(recordId)).thenReturn(Optional.of(record));
+
+        kycService.approveKycInfoManually(memberId, tarkwaAgent, false);
+
+        verify(memberAccountService).activateMemberAccounts(member, record, VerificationMethod.MANUAL, tarkwaAgent);
+        verify(auditLogService).recordAs("900105", AuditAction.KYC_APPROVED, AuditTargetType.MEMBER, memberId,
+                "Member and accounts activated");
+    }
+
+    @Test
+    void agentCantReviewAnotherBranchsMember() {
+        Branch tarkwa = Branch.builder().id(UUID.randomUUID()).name("TARKWA").build();
+        Branch prestea = Branch.builder().id(UUID.randomUUID()).name("PRESTEA").build();
+        Staff tarkwaAgent = Staff.builder().id(UUID.randomUUID()).staffId("900105").branch(tarkwa).build();
+        Member presteaMember = member(registrar);
+        presteaMember.setBranch(prestea);
+        when(memberRepository.findById(memberId)).thenReturn(Optional.of(presteaMember));
+
+        assertThatThrownBy(() -> kycService.approveKycInfoManually(memberId, tarkwaAgent, false))
+                .isInstanceOf(ForbiddenException.class)
+                .extracting("code").isEqualTo(ErrorCode.MEMBER_NOT_IN_YOUR_BRANCH);
+        assertThatThrownBy(() -> kycService.rejectKycManually(memberId, "Blurry", tarkwaAgent, false))
+                .isInstanceOf(ForbiddenException.class);
+        verify(kycRepository, never()).lockById(any());
+        verifyNoInteractions(memberAccountService, auditLogService);
     }
 }

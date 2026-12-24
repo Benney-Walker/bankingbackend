@@ -8,6 +8,7 @@ import com.bynexlabs.bankingbackend.exception.ForbiddenException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.constant.KycDocumentType;
 import com.bynexlabs.bankingbackend.constant.KycStatus;
+import com.bynexlabs.bankingbackend.models.Branch;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberKycRecord;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -27,10 +28,10 @@ import java.util.UUID;
 
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,15 +39,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Review list, record details and document access (roadmap 3.7). Owner rules: administrators see
- * all members' KYC; agents only members they registered.
+ * Review list, record details and document access (roadmap 3.7). Owner rules (2026-12-24):
+ * managers see every member's KYC; agents their own branch's members.
  */
 @ExtendWith(MockitoExtension.class)
 class KycReviewServiceTest {
 
-    private static final String AGENT_ID = "900105";
-    private static final String OTHER_AGENT_ID = "900106";
-    private static final String ADMIN_ID = "900100";
+    private static final Branch TARKWA = Branch.builder().id(UUID.randomUUID()).name("TARKWA").build();
+    private static final Branch PRESTEA = Branch.builder().id(UUID.randomUUID()).name("PRESTEA").build();
+
+    private final Staff tarkwaAgent = Staff.builder().id(UUID.randomUUID()).staffId("900105").branch(TARKWA).build();
+    private final Staff manager = Staff.builder().id(UUID.randomUUID()).staffId("900100").branch(PRESTEA).build();
 
     @Mock
     private MemberRepository memberRepository;
@@ -72,19 +75,20 @@ class KycReviewServiceTest {
         kycService = new KycService(memberRepository, kycRepository, storageService, memberAccountService, auditLogService);
     }
 
-    private MemberKycRecord record(String registeredByStaffId, String documentKey) {
+    /** A Tarkwa or Prestea member's record, registered by someone other than the viewing agent. */
+    private MemberKycRecord record(Branch memberBranch, String documentKey) {
         Member member = new Member();
         member.setId(memberId);
         member.setFirstName("Ama");
         member.setLastName("Mensah");
-        member.setRegisteredBy(Staff.builder().id(UUID.randomUUID()).staffId(registeredByStaffId).build());
+        member.setBranch(memberBranch);
+        member.setRegisteredBy(Staff.builder().id(UUID.randomUUID()).staffId("900106").build());
         MemberKycRecord record = new MemberKycRecord();
         record.setId(UUID.randomUUID());
         record.setMember(member);
         record.setStatus(KycStatus.MANUAL_REVIEW);
         record.setDocumentType(KycDocumentType.ECOWAS_CARD);
         record.setIdNumber("GHA-123456789-0");
-        record.setRejectionReason("Details did not match: date of birth");
         record.setDocumentUrl(documentKey);
         return record;
     }
@@ -92,25 +96,25 @@ class KycReviewServiceTest {
     // --- list ---
 
     @Test
-    void administratorSeesEveryMembersRecordsOldestFirst() {
+    void managerSeesEveryMembersRecordsOldestFirst() {
         when(kycRepository.findByStatus(eq(KycStatus.MANUAL_REVIEW), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(record(AGENT_ID, "kyc/a.jpg"))));
+                .thenReturn(new PageImpl<>(List.of(record(TARKWA, "kyc/a.jpg"))));
 
-        PagedModel<KycRecordResponse> result = kycService.listForReview(null, 0, 20, ADMIN_ID, true);
+        PagedModel<KycRecordResponse> result = kycService.listForReview(null, 0, 20, manager, true);
 
         assertThat(result.getContent()).extracting(KycRecordResponse::getMemberId).containsExactly(memberId);
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(kycRepository).findByStatus(eq(KycStatus.MANUAL_REVIEW), pageable.capture());
         assertThat(pageable.getValue().getSort().getOrderFor("createdAt")).isNotNull();
-        verify(kycRepository, never()).findByStatusAndMember_RegisteredBy_StaffId(any(), anyString(), any());
+        verify(kycRepository, never()).findByStatusAndMember_Branch_Id(any(), any(), any());
     }
 
     @Test
-    void agentOnlySeesMembersTheyRegistered() {
-        when(kycRepository.findByStatusAndMember_RegisteredBy_StaffId(eq(KycStatus.REJECTED), eq(AGENT_ID), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(record(AGENT_ID, "kyc/a.jpg"))));
+    void agentSeesTheirOwnBranchsMembers() {
+        when(kycRepository.findByStatusAndMember_Branch_Id(eq(KycStatus.REJECTED), eq(TARKWA.getId()), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(record(TARKWA, "kyc/a.jpg"))));
 
-        PagedModel<KycRecordResponse> result = kycService.listForReview("rejected", 0, 20, AGENT_ID, false);
+        PagedModel<KycRecordResponse> result = kycService.listForReview("rejected", 0, 20, tarkwaAgent, false);
 
         assertThat(result.getContent()).hasSize(1);
         verify(kycRepository, never()).findByStatus(any(), any());
@@ -118,51 +122,50 @@ class KycReviewServiceTest {
 
     @Test
     void unknownStatusIsBadRequest() {
-        assertThatThrownBy(() -> kycService.listForReview("WAITING", 0, 20, ADMIN_ID, true))
+        assertThatThrownBy(() -> kycService.listForReview("WAITING", 0, 20, manager, true))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(kycRepository);
     }
 
     @Test
     void pageSizeAboveLimitIsBadRequest() {
-        assertThatThrownBy(() -> kycService.listForReview(null, 0, KycService.MAX_PAGE_SIZE + 1, ADMIN_ID, true))
+        assertThatThrownBy(() -> kycService.listForReview(null, 0, KycService.MAX_PAGE_SIZE + 1, manager, true))
                 .isInstanceOf(BadRequestException.class);
     }
 
     // --- details ---
 
     @Test
-    void detailsShowTheReasonAndWhoRegisteredTheMember() {
-        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(AGENT_ID, "kyc/a.jpg")));
+    void agentSeesTheirBranchsMemberEvenIfSomeoneElseRegisteredThem() {
+        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(TARKWA, "kyc/a.jpg")));
 
-        KycRecordResponse details = kycService.getKycRecord(memberId, AGENT_ID, false);
+        KycRecordResponse details = kycService.getKycRecord(memberId, tarkwaAgent, false);
 
-        assertThat(details.getReason()).isEqualTo("Details did not match: date of birth");
-        assertThat(details.getRegisteredByStaffId()).isEqualTo(AGENT_ID);
+        assertThat(details.getRegisteredByStaffId()).isEqualTo("900106");
         assertThat(details.getIdNumber()).isEqualTo("GHA-123456789-0");
     }
 
     @Test
-    void agentCantSeeAnotherAgentsMember() {
-        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(OTHER_AGENT_ID, "kyc/a.jpg")));
+    void agentCantSeeAnotherBranchsMember() {
+        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(PRESTEA, "kyc/a.jpg")));
 
-        assertThatThrownBy(() -> kycService.getKycRecord(memberId, AGENT_ID, false))
+        assertThatThrownBy(() -> kycService.getKycRecord(memberId, tarkwaAgent, false))
                 .isInstanceOf(ForbiddenException.class)
-                .hasMessage("You can only view KYC records of members you registered");
+                .extracting("code").isEqualTo(ErrorCode.MEMBER_NOT_IN_YOUR_BRANCH);
     }
 
     @Test
-    void administratorCanSeeAnyMember() {
-        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(OTHER_AGENT_ID, "kyc/a.jpg")));
+    void managerCanSeeAnyBranchsMember() {
+        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(TARKWA, "kyc/a.jpg")));
 
-        assertThat(kycService.getKycRecord(memberId, ADMIN_ID, true).getMemberId()).isEqualTo(memberId);
+        assertThat(kycService.getKycRecord(memberId, manager, true).getMemberId()).isEqualTo(memberId);
     }
 
     @Test
     void memberWithoutKycIsNotFound() {
         when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> kycService.getKycRecord(memberId, ADMIN_ID, true))
+        assertThatThrownBy(() -> kycService.getKycRecord(memberId, manager, true))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
@@ -170,24 +173,24 @@ class KycReviewServiceTest {
 
     @Test
     void documentIsResolvedForAnAuthorisedViewerAndStreamedFromStorage() {
-        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(AGENT_ID, "kyc/m/doc.png")));
+        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(TARKWA, "kyc/m/doc.png")));
         when(storageService.downloadKycDocument("kyc/m/doc.png")).thenReturn(new byte[]{9, 9});
 
-        String documentKey = kycService.findDocumentForViewer(memberId, AGENT_ID, false);
+        String documentKey = kycService.findDocumentForViewer(memberId, tarkwaAgent, false);
         byte[] content = kycService.downloadDocument(documentKey);
 
         assertThat(KycService.contentTypeOf(documentKey)).isEqualTo("image/png");
         assertThat(content).containsExactly(9, 9);
-        verify(auditLogService).recordAs(AGENT_ID, AuditAction.KYC_DOCUMENT_VIEWED, AuditTargetType.MEMBER, memberId, null);
+        verify(auditLogService).recordAs("900105", AuditAction.KYC_DOCUMENT_VIEWED, AuditTargetType.MEMBER, memberId, null);
     }
 
     @Test
-    void agentCantDownloadAnotherAgentsMembersDocument() {
-        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(OTHER_AGENT_ID, "kyc/m/doc.png")));
+    void agentCantOpenAnotherBranchsMembersDocument() {
+        when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record(PRESTEA, "kyc/m/doc.png")));
 
-        assertThatThrownBy(() -> kycService.findDocumentForViewer(memberId, AGENT_ID, false))
+        assertThatThrownBy(() -> kycService.findDocumentForViewer(memberId, tarkwaAgent, false))
                 .isInstanceOf(ForbiddenException.class);
-        verifyNoInteractions(storageService);
+        verifyNoInteractions(storageService, auditLogService);
     }
 
     @Test

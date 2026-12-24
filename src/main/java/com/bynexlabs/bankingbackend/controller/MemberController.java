@@ -2,14 +2,17 @@ package com.bynexlabs.bankingbackend.controller;
 
 import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
+import com.bynexlabs.bankingbackend.DTO.member.KycStatusRequest;
 import com.bynexlabs.bankingbackend.DTO.member.MemberDetails;
 import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberSummaryResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateProposalResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
+import com.bynexlabs.bankingbackend.constant.KycStatus;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.constant.Roles;
+import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.KycService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
@@ -21,6 +24,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -117,7 +121,7 @@ public class MemberController {
     @GetMapping("/members/{memberId}/kyc-document")
     public ResponseEntity<byte[]> getKycDocument(@PathVariable UUID memberId) {
         String documentKey = kycService.findDocumentForViewer(
-                memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.MANAGER));
+                memberId, staffProvider.getStaff(), staffProvider.hasRole(Roles.MANAGER));
         byte[] content = kycService.downloadDocument(documentKey);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(KycService.contentTypeOf(documentKey)))
@@ -125,5 +129,36 @@ public class MemberController {
                 // Identity documents must not be kept in browser or proxy caches.
                 .cacheControl(CacheControl.noStore())
                 .body(content);
+    }
+
+    /**
+     * KYC waiting for review, oldest first. Managers see every branch; agents their own branch's
+     * members (owner, 2026-12-24).
+     */
+    @GetMapping("/kyc-reviews")
+    public PagedModel<KycRecordResponse> listKycReviews(@RequestParam(required = false) String status,
+                                                        @RequestParam(defaultValue = "0") int page,
+                                                        @RequestParam(defaultValue = "20") int size) {
+        return kycService.listForReview(status, page, size, staffProvider.getStaff(),
+                staffProvider.hasRole(Roles.MANAGER));
+    }
+
+    @GetMapping("/members/{memberId}/kyc")
+    public KycRecordResponse getKycRecord(@PathVariable UUID memberId) {
+        return kycService.getKycRecord(memberId, staffProvider.getStaff(), staffProvider.hasRole(Roles.MANAGER));
+    }
+
+    /**
+     * Manual KYC review: VERIFIED activates the member and accounts; REJECTED needs a reason.
+     * Managers for any member, agents for their own branch's members (owner, 2026-12-24).
+     */
+    @PatchMapping("/members/{memberId}/kyc/status")
+    public KycRecordResponse reviewKyc(@PathVariable UUID memberId, @Valid @RequestBody KycStatusRequest request) {
+        Staff staff = staffProvider.getStaff();
+        boolean isManager = staffProvider.hasRole(Roles.MANAGER);
+        if (KycStatus.valueOf(request.getStatus()) == KycStatus.REJECTED) {
+            return kycService.rejectKycManually(memberId, request.getReason(), staff, isManager);
+        }
+        return kycService.approveKycInfoManually(memberId, staff, isManager);
     }
 }

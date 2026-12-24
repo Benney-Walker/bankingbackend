@@ -1,12 +1,10 @@
 package com.bynexlabs.bankingbackend.controller;
 
-import com.bynexlabs.bankingbackend.DTO.member.KycStatusRequest;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateProposalResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateStatusRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.AuditLogService;
-import com.bynexlabs.bankingbackend.service.KycService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
 import com.bynexlabs.bankingbackend.service.PostingService;
@@ -21,7 +19,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,8 +26,6 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AdminControllerTest {
-
-    private static final UUID MEMBER_ID = UUID.fromString("7d0c1f3a-2b4e-4c6d-8e9f-0a1b2c3d4e5f");
 
     private static final UUID REQUEST_ID = UUID.fromString("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
 
@@ -41,9 +36,6 @@ class AdminControllerTest {
 
     @Mock
     private AuthenticatedStaffProvider staffProvider;
-
-    @Mock
-    private KycService kycService;
 
     @Mock
     private MemberUpdateProposalService memberUpdateProposalService;
@@ -62,22 +54,6 @@ class AdminControllerTest {
     @BeforeEach
     void setUp() {
         when(staffProvider.getStaff()).thenReturn(manager);
-    }
-
-    @Test
-    void verifiedApprovesTheKycDocument() {
-        controller.reviewKyc(MEMBER_ID, new KycStatusRequest("VERIFIED", null));
-
-        verify(kycService).approveKycInfoManually(MEMBER_ID, manager);
-        verify(kycService, never()).rejectKycManually(any(), anyString(), any());
-    }
-
-    @Test
-    void rejectedRejectsTheKycDocumentWithTheReason() {
-        controller.reviewKyc(MEMBER_ID, new KycStatusRequest("REJECTED", REASON));
-
-        verify(kycService).rejectKycManually(MEMBER_ID, REASON, manager);
-        verify(kycService, never()).approveKycInfoManually(any(), any());
     }
 
     @Test

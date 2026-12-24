@@ -2,8 +2,6 @@ package com.bynexlabs.bankingbackend.controller;
 
 import com.bynexlabs.bankingbackend.DTO.audit.AuditLogEntryResponse;
 import com.bynexlabs.bankingbackend.DTO.ledger.TrialBalanceResponse;
-import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
-import com.bynexlabs.bankingbackend.DTO.member.KycStatusRequest;
 import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateProposalResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateRequest;
@@ -12,11 +10,8 @@ import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
-import com.bynexlabs.bankingbackend.constant.KycStatus;
-import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.AuditLogService;
-import com.bynexlabs.bankingbackend.service.KycService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
 import com.bynexlabs.bankingbackend.service.PostingService;
@@ -37,8 +32,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Manager-only office endpoints (SecurityConfig): member changes and their review, KYC review,
- * the audit log and the general ledger.
+ * Manager-only office endpoints (SecurityConfig): member changes and their review, the audit log
+ * and the general ledger.
  */
 @RequiredArgsConstructor
 @RestController
@@ -48,8 +43,6 @@ public class AdminController {
     private final MemberService memberService;
 
     private final AuthenticatedStaffProvider staffProvider;
-
-    private final KycService kycService;
 
     private final MemberUpdateProposalService memberUpdateProposalService;
 
@@ -88,30 +81,6 @@ public class AdminController {
     public MemberProfileResponse updateMember(@PathVariable UUID memberId,
                                               @Valid @RequestBody MemberUpdateRequest request) {
         return memberService.updateMemberContact(memberId, request);
-    }
-
-    /** Manual KYC review: VERIFIED activates the member and accounts; REJECTED needs a reason. */
-    @PatchMapping("/members/{memberId}/kyc/status")
-    public KycRecordResponse reviewKyc(@PathVariable UUID memberId, @Valid @RequestBody KycStatusRequest request) {
-        Staff staff = staffProvider.getStaff();
-        if (KycStatus.valueOf(request.getStatus()) == KycStatus.REJECTED) {
-            return kycService.rejectKycManually(memberId, request.getReason(), staff);
-        }
-        return kycService.approveKycInfoManually(memberId, staff);
-    }
-
-    @GetMapping("/kyc-reviews")
-    public PagedModel<KycRecordResponse> listKycReviews(@RequestParam(required = false) String status,
-                                                        @RequestParam(defaultValue = "0") int page,
-                                                        @RequestParam(defaultValue = "20") int size) {
-        return kycService.listForReview(status, page, size, staffProvider.getStaffId(),
-                staffProvider.hasRole(Roles.MANAGER));
-    }
-
-    @GetMapping("/members/{memberId}/kyc")
-    public KycRecordResponse getKycRecord(@PathVariable UUID memberId) {
-
-        return kycService.getKycRecord(memberId, staffProvider.getStaffId(), staffProvider.hasRole(Roles.MANAGER));
     }
 
     /**

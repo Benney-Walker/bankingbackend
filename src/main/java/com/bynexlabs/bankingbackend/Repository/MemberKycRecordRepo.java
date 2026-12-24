@@ -18,11 +18,11 @@ import java.util.UUID;
 public interface MemberKycRecordRepo extends JpaRepository<MemberKycRecord, UUID> {
     Optional<MemberKycRecord> findByMember_Id(UUID memberId);
 
-    // Review list (roadmap 3.7): administrators see every record with the status...
+    // Review list (roadmap 3.7): managers see every record with the status...
     Page<MemberKycRecord> findByStatus(KycStatus status, Pageable pageable);
 
-    // ...agents only those of members they registered (owner rule, 2026-11-07).
-    Page<MemberKycRecord> findByStatusAndMember_RegisteredBy_StaffId(KycStatus status, String staffId, Pageable pageable);
+    // ...agents only those of their own branch's members (owner, 2026-12-24).
+    Page<MemberKycRecord> findByStatusAndMember_Branch_Id(KycStatus status, UUID branchId, Pageable pageable);
 
     // Owner rule: an ID document number belongs to one member only.
     boolean existsByIdNumberAndMember_IdNot(String idNumber, UUID memberId);

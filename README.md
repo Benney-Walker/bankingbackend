@@ -107,7 +107,7 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | `/api/v1/provisioning/**` | Public, but needs the provisioning API key or a signed service-status command |
 | `/actuator/**` (except `/actuator/health`, public) | MANAGER |
 | `/api/v1/collectors/me/**` | COLLECTOR |
-| `POST /api/v1/branches`, `POST /api/v1/staff`, `DELETE /api/v1/staff/*/lock`, `PUT /api/v1/members/*`, `GET /api/v1/members/*/kyc`, `PATCH /api/v1/members/*/kyc/status`, `/api/v1/kyc-reviews`, `/api/v1/member-update-requests/**`, `POST`/`PUT /api/v1/loan-products…`, `PATCH /api/v1/loan-applications/*/status`, `/api/v1/audit-log-entries`, `/api/v1/ledger/**` | MANAGER |
+| `POST /api/v1/branches`, `POST /api/v1/staff`, `DELETE /api/v1/staff/*/lock`, `PUT /api/v1/members/*`, `/api/v1/member-update-requests/**`, `POST`/`PUT /api/v1/loan-products…`, `PATCH /api/v1/loan-applications/*/status`, `/api/v1/audit-log-entries`, `/api/v1/ledger/**` | MANAGER |
 | everything else under `/api/v1/**` | MANAGER, AGENT |
 | anything else | any logged-in staff member |
 
@@ -146,16 +146,16 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | GET | `/api/v1/members/{memberId}` | Member details, `registeredByStaffId` and `accounts` (`accountNumber`, `accountType`, `status`; no balances) |
 | POST | `/api/v1/members` | Register a member (status `PENDING`) and queue creation of a shares account plus the selected `SAVINGS` or `CURRENT` account, both inactive with zero balance. Returns 201 with the member profile; `accounts` is empty until the queue has opened them |
 | POST | `/api/v1/members/{memberId}/kyc-document` | Multipart: `documentType` (`ECOWAS_CARD`, `VOTER_CARD`), `idNumber` (unique; Ghana Card format `GHA-123456789-0`), `file` (**JPEG or PNG, at most 5 MB**). Creates the KYC record in `MANUAL_REVIEW` for staff to approve or reject (no automated check since 2026-12-24). One KYC record per member; after a manual rejection only the staff member who registered the member may upload a replacement |
-| GET | `/api/v1/members/{memberId}/kyc-document` | The document image, streamed from the private bucket (`Cache-Control: no-store`); each view is logged |
+| GET | `/api/v1/members/{memberId}/kyc-document` | The document image, streamed from the private bucket (`Cache-Control: no-store`); each view is logged. Managers: any member. Agents: their own branch's members (else 403 `MEMBER_NOT_IN_YOUR_BRANCH`) |
 | PUT | `/api/v1/members/{memberId}` | Body `{ "phoneNumber", "residentialAddress", "occupation" }`, the only member fields that can change after registration. Managers still update directly |
 | GET | `/api/v1/member-update-requests?status=PENDING&page=0&size=20` | Proposed member updates by status, newest first, with the member's current and proposed values |
 | GET | `/api/v1/member-update-requests/{requestId}` | Manager. One proposal with its outcome; unknown → 404 `UPDATE_REQUEST_NOT_FOUND` |
 | PATCH | `/api/v1/member-update-requests/{requestId}/status` | `{ "status": "APPROVED" }` applies the change (same checks as the direct update) and texts the member; managers may review their own proposal (owner, 2026-11-24). `{ "status": "REJECTED", "reason" }`: reason required (400 `REJECTION_REASON_REQUIRED`). Already reviewed → 409 |
 | POST | `/api/v1/members/{memberId}/update-requests` | MANAGER or AGENT: propose new `phoneNumber`, `residentialAddress`, `occupation` for a member of any branch. Nothing changes until approved. No change → 400; phone of another member or a proposal already waiting for this member → 409 |
 | GET | `/api/v1/staff/me/member-update-requests?page=0&size=20` | The signed-in staff member's proposals with status and rejection reason |
-| GET | `/api/v1/kyc-reviews?status=MANUAL_REVIEW&page=0&size=20` | KYC records with the given status, oldest first |
-| GET | `/api/v1/members/{memberId}/kyc` | One member's KYC record |
-| PATCH | `/api/v1/members/{memberId}/kyc/status` | `{ "status": "VERIFIED" }` marks KYC verified and activates the member and their accounts. `{ "status": "REJECTED", "reason" }` marks the document `REJECTED` (reason required, 400 `REJECTION_REASON_REQUIRED`); the member stays `PENDING` |
+| GET | `/api/v1/kyc-reviews?status=MANUAL_REVIEW&page=0&size=20` | KYC records with the given status, oldest first. Managers: every branch. Agents: their own branch's members (owner, 2026-12-24) |
+| GET | `/api/v1/members/{memberId}/kyc` | One member's KYC record. Managers: any member. Agents: their own branch's members (else 403 `MEMBER_NOT_IN_YOUR_BRANCH`) |
+| PATCH | `/api/v1/members/{memberId}/kyc/status` | `{ "status": "VERIFIED" }` marks KYC verified and activates the member and their accounts. `{ "status": "REJECTED", "reason" }` marks the document `REJECTED` (reason required, 400 `REJECTION_REASON_REQUIRED`); the member stays `PENDING`. Managers review any member; agents their own branch's members, including members they registered (owner, 2026-12-24, to share the load; the audit log records who decided). Another branch's member → 403 `MEMBER_NOT_IN_YOUR_BRANCH` |
 | POST | `/api/v1/deposits` | Cash deposit into a savings or current account. See "Transactions and ledger" |
 | POST | `/api/v1/share-purchases` | Cash share purchase into the member's shares account |
 | POST | `/api/v1/withdrawals` | Cash withdrawal from a savings or current account; fee on top. Any member, at any branch's office: a member withdraws at the nearest branch |
@@ -516,7 +516,7 @@ Development follows the approved roadmap in the project docs, one increment at a
 | Member registration and async account creation | Implemented; member timestamps fixed in 0.1 |
 | KYC upload to R2 | Implemented; pending records can now be saved (V14) |
 | Automated KYC verification | Removed 2026-12-24 (owner, to save cost): every upload goes to `MANUAL_REVIEW` for staff to review. AWS Textract's identity reader only supports US documents, so it couldn't read Ghana Cards anyway |
-| Manual KYC approval and rejection | Implemented (MANAGER only) |
+| Manual KYC approval and rejection | Implemented: managers for any member, agents for their own branch's members (2026-12-24) |
 | Financial settings | Stored and editable through the service (V31, V32), mock values; no endpoint yet |
 | Transactions | Deposits (with first-deposit share split), share purchases, withdrawals (fee on top, minimum balance, daily limit) and transfers at the office, with balance and history reads |
 | General ledger | Working chart of accounts, posting rules as data, balanced and immutable journal lines, trial balance |

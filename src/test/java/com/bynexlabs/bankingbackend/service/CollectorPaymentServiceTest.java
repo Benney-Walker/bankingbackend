@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorDaySummary;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberAccount;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberResponse;
@@ -129,8 +130,10 @@ class CollectorPaymentServiceTest {
         accountExists(savings);
         firstDepositMade(true);
 
-        CollectorPaymentResponse response = service.record(payment(CollectorPaymentType.SAVINGS, "1000000002", "20"), collector);
+        CreationResult<CollectorPaymentResponse> result = service.record(payment(CollectorPaymentType.SAVINGS, "1000000002", "20"), collector);
+        CollectorPaymentResponse response = result.body();
 
+        assertThat(result.newlyCreated()).isTrue();
         ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
         verify(transactionService).record(saved.capture());
         Transaction transaction = saved.getValue();
@@ -153,7 +156,7 @@ class CollectorPaymentServiceTest {
         accountExists(shares);
         firstDepositMade(true);
 
-        CollectorPaymentResponse response = service.record(payment(CollectorPaymentType.SHARES, "1000000001", "15"), collector);
+        CollectorPaymentResponse response = service.record(payment(CollectorPaymentType.SHARES, "1000000001", "15"), collector).body();
 
         assertThat(response.type()).isEqualTo(CollectorPaymentType.SHARES);
         ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
@@ -239,9 +242,10 @@ class CollectorPaymentServiceTest {
         Transaction saved = pending(savings, "20", NOW.minusMinutes(2));
         when(transactionRepo.findByIdempotencyKey("key-1")).thenReturn(Optional.of(saved));
 
-        CollectorPaymentResponse response = service.record(payment(CollectorPaymentType.SAVINGS, "1000000002", "20"), collector);
+        CreationResult<CollectorPaymentResponse> result = service.record(payment(CollectorPaymentType.SAVINGS, "1000000002", "20"), collector);
 
-        assertThat(response.amount()).isEqualByComparingTo("20");
+        assertThat(result.newlyCreated()).isFalse();
+        assertThat(result.body().amount()).isEqualByComparingTo("20");
         verify(transactionRepo).lockIdempotencyKey("key-1");
         verify(transactionService, never()).record(any());
     }

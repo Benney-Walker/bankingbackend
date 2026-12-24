@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentResponse;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorSubmissionResponse;
 import com.bynexlabs.bankingbackend.Repository.CollectorSubmissionRepo;
@@ -81,12 +82,12 @@ public class CollectorSubmissionService {
 
     /** Closes the collector's day. Submitting again while waiting returns the same submission. */
     @Transactional
-    public CollectorSubmissionResponse submit(Staff collector) {
+    public CreationResult<CollectorSubmissionResponse> submit(Staff collector) {
         Staff locked = lockCollector(collector.getId());
         Optional<CollectorSubmission> open = submissionRepo.findByCollector_IdAndStatus(locked.getId(),
                 CollectorSubmissionStatus.SUBMITTED);
         if (open.isPresent()) {
-            return response(open.get(), false);
+            return CreationResult.repeated(response(open.get(), false));
         }
         LocalDateTime now = LocalDateTime.now(clock);
         if (closedOn(locked.getId(), now.toLocalDate())) {
@@ -128,7 +129,7 @@ public class CollectorSubmissionService {
                 .failedAmount(failedAmount)
                 .build());
         payments.forEach(payment -> payment.setCollectorSubmission(submission));
-        return response(submission, false);
+        return CreationResult.created(response(submission, false));
     }
 
     /** The collector's own submissions, newest first. */

@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorDaySummary;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberAccount;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberResponse;
@@ -97,7 +98,7 @@ public class CollectorPaymentService {
     }
 
     @Transactional
-    public CollectorPaymentResponse record(CollectorPaymentRequest request, Staff collector) {
+    public CreationResult<CollectorPaymentResponse> record(CollectorPaymentRequest request, Staff collector) {
         BigDecimal amount = MoneyRules.requireValidAmount(request.getAmount());
         String key = TransactionService.requireValidKey(request.getIdempotencyKey());
         LocalDateTime now = LocalDateTime.now(clock);
@@ -111,7 +112,7 @@ public class CollectorPaymentService {
         if (existing.isPresent()) {
             Transaction payment = requireOwnPayment(existing.get(), collector);
             requireSamePayment(payment, request, amount);
-            return response(payment);
+            return CreationResult.repeated(response(payment));
         }
         // Once the collector has submitted for the day, nothing more can be recorded.
         submissionService.requireCanRecord(collector);
@@ -143,7 +144,7 @@ public class CollectorPaymentService {
 
         // Final on arrival: applied now, COMPLETED or FAILED with the reason.
         applier.apply(transaction);
-        return response(transaction);
+        return CreationResult.created(response(transaction));
     }
 
     /**

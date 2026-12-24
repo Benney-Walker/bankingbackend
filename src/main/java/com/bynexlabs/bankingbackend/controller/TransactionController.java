@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.controller;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.transaction.AccountBalanceResponse;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransactionRequest;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransactionResponse;
@@ -37,6 +38,8 @@ import java.util.UUID;
 @RequestMapping("/api/v1")
 public class TransactionController {
 
+    private static final String TRANSACTION_PATH = "/api/v1/transactions/{transactionId}";
+
     private final MoneyMovementService moneyMovementService;
 
     private final AccountStatementService statementService;
@@ -44,23 +47,28 @@ public class TransactionController {
     private final AuthenticatedStaffProvider staffProvider;
 
     @PostMapping("/deposits")
-    public TransactionResponse deposit(@Valid @RequestBody TransactionRequest request) {
-        return moneyMovementService.deposit(request, staffProvider.getStaff());
+    public ResponseEntity<TransactionResponse> deposit(@Valid @RequestBody TransactionRequest request) {
+        return creationResponse(moneyMovementService.deposit(request, staffProvider.getStaff()));
     }
 
     @PostMapping("/share-purchases")
-    public TransactionResponse purchaseShares(@Valid @RequestBody TransactionRequest request) {
-        return moneyMovementService.purchaseShares(request, staffProvider.getStaff());
+    public ResponseEntity<TransactionResponse> purchaseShares(@Valid @RequestBody TransactionRequest request) {
+        return creationResponse(moneyMovementService.purchaseShares(request, staffProvider.getStaff()));
     }
 
     @PostMapping("/withdrawals")
-    public TransactionResponse withdraw(@Valid @RequestBody TransactionRequest request) {
-        return moneyMovementService.withdraw(request, staffProvider.getStaff());
+    public ResponseEntity<TransactionResponse> withdraw(@Valid @RequestBody TransactionRequest request) {
+        return creationResponse(moneyMovementService.withdraw(request, staffProvider.getStaff()));
     }
 
     @PostMapping("/transfers")
-    public TransactionResponse transfer(@Valid @RequestBody TransferRequest request) {
-        return moneyMovementService.transfer(request, staffProvider.getStaff());
+    public ResponseEntity<TransactionResponse> transfer(@Valid @RequestBody TransferRequest request) {
+        return creationResponse(moneyMovementService.transfer(request, staffProvider.getStaff()));
+    }
+
+    /** 201 with the read-back path for a new transaction, 200 for a resend of the same key. */
+    private static ResponseEntity<TransactionResponse> creationResponse(CreationResult<TransactionResponse> result) {
+        return result.toResponse(TRANSACTION_PATH, result.body().getTransactionId());
     }
 
     @GetMapping("/transactions/{transactionId}")

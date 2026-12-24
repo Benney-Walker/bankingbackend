@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransactionRequest;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransactionResponse;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransferRequest;
@@ -147,7 +148,10 @@ class MoneyMovementServiceTest {
                 .thenReturn(new AccountWithShares(savings, shares));
         firstDepositMade(member, true);
 
-        TransactionResponse response = service.deposit(request("1000000002", "40"), agent);
+        CreationResult<TransactionResponse> result = service.deposit(request("1000000002", "40"), agent);
+        TransactionResponse response = result.body();
+
+        assertThat(result.newlyCreated()).isTrue();
 
         assertBalance(savings, "140");
         assertBalance(shares, "50");
@@ -235,9 +239,11 @@ class MoneyMovementServiceTest {
         when(transactionService.findReplay("key-1", TransactionType.DEPOSIT, "1000000002", new BigDecimal("40")))
                 .thenReturn(Optional.of(original));
 
-        TransactionResponse response = service.deposit(request("1000000002", "40"), agent);
+        CreationResult<TransactionResponse> result = service.deposit(request("1000000002", "40"), agent);
 
-        assertThat(response.getIdempotencyKey()).isEqualTo("key-1");
+        // A resend answers 200, not 201 (owner decision 2026-12-24).
+        assertThat(result.newlyCreated()).isFalse();
+        assertThat(result.body().getIdempotencyKey()).isEqualTo("key-1");
         assertBalance(savings, "140");
         verify(transactionService, never()).record(any());
         verify(postingService, never()).post(any(), any(), any());
@@ -257,7 +263,7 @@ class MoneyMovementServiceTest {
         when(transactionService.findReplay("key-1", TransactionType.WITHDRAWAL, "1000000002", new BigDecimal("100")))
                 .thenReturn(Optional.of(original));
 
-        TransactionResponse response = service.withdraw(request(" 1000000002 ", "100"), agent);
+        TransactionResponse response = service.withdraw(request(" 1000000002 ", "100"), agent).body();
 
         assertThat(response.getIdempotencyKey()).isEqualTo("key-1");
         verifyNoInteractions(accountLockService, settingsService, postingService, transactionSmsService);
@@ -275,7 +281,7 @@ class MoneyMovementServiceTest {
         when(transactionService.findReplay("key-1", TransactionType.WITHDRAWAL, "1000000002", new BigDecimal("100")))
                 .thenReturn(Optional.empty(), Optional.of(original));
 
-        TransactionResponse response = service.withdraw(request(" 1000000002 ", "100"), agent);
+        TransactionResponse response = service.withdraw(request(" 1000000002 ", "100"), agent).body();
 
         assertThat(response.getIdempotencyKey()).isEqualTo("key-1");
         assertBalance(savings, "38");
@@ -294,7 +300,7 @@ class MoneyMovementServiceTest {
         when(transactionService.findReplay("key-2", TransactionType.TRANSFER, "1000000002", "1000000005",
                 new BigDecimal("50"))).thenReturn(Optional.of(original));
 
-        TransactionResponse response = service.transfer(transfer("1000000002", "1000000005", "50"), agent);
+        TransactionResponse response = service.transfer(transfer("1000000002", "1000000005", "50"), agent).body();
 
         assertThat(response.getIdempotencyKey()).isEqualTo("key-2");
         verifyNoInteractions(accountLockService);

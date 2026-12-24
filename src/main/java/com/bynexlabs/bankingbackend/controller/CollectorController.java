@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.controller;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorDaySummary;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberResponse;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentRequest;
@@ -15,6 +16,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -56,8 +58,9 @@ public class CollectorController {
      * 5-minute correction window with the phone's createdAt and updatedAt; applied on arrival.
      */
     @PostMapping("/payments")
-    public CollectorPaymentResponse recordPayment(@Valid @RequestBody CollectorPaymentRequest request) {
-        return paymentService.record(request, staffProvider.getStaff());
+    public ResponseEntity<CollectorPaymentResponse> recordPayment(@Valid @RequestBody CollectorPaymentRequest request) {
+        CreationResult<CollectorPaymentResponse> result = paymentService.record(request, staffProvider.getStaff());
+        return result.toResponse("/api/v1/collectors/me/payments/{transactionId}", result.body().transactionId());
     }
 
     /** The collector's own payments for a day (default today) with totals. */
@@ -88,8 +91,9 @@ public class CollectorController {
      * again while waiting returns the same submission.
      */
     @PostMapping("/submissions")
-    public CollectorSubmissionResponse submitDay() {
-        return submissionService.submit(staffProvider.getStaff());
+    public ResponseEntity<CollectorSubmissionResponse> submitDay() {
+        CreationResult<CollectorSubmissionResponse> result = submissionService.submit(staffProvider.getStaff());
+        return result.toResponse("/api/v1/collectors/me/submissions/{submissionId}", result.body().submissionId());
     }
 
     /** One of the collector's own submissions with its payments (404 for anyone else's). */

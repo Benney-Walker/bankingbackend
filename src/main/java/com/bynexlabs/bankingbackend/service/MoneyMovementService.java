@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.transaction.AccountBalanceResponse;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransactionRequest;
 import com.bynexlabs.bankingbackend.DTO.transaction.TransactionResponse;
@@ -84,7 +85,7 @@ public class MoneyMovementService {
      * account. This is recorded as one transaction split across the two accounts.
      */
     @Transactional
-    public TransactionResponse deposit(TransactionRequest request, Staff staff) {
+    public CreationResult<TransactionResponse> deposit(TransactionRequest request, Staff staff) {
         requireStaff(staff);
         BigDecimal amount = MoneyRules.requireValidAmount(request.getAmount());
         String key = TransactionService.requireValidKey(request.getIdempotencyKey());
@@ -92,14 +93,14 @@ public class MoneyMovementService {
         Optional<TransactionResponse> recorded = alreadyRecorded(key, TransactionType.DEPOSIT, request.getAccountNumber(),
                 null, amount);
         if (recorded.isPresent()) {
-            return recorded.get();
+            return CreationResult.repeated(recorded.get());
         }
         AccountWithShares locked = accountLockService.lockWithSharesAccount(request.getAccountNumber());
         MemberAccount account = locked.account();
         Optional<Transaction> replay = transactionService.findReplay(key, TransactionType.DEPOSIT,
                 account.getAccountNumber(), amount);
         if (replay.isPresent()) {
-            return TransactionResponse.from(replay.get());
+            return CreationResult.repeated(TransactionResponse.from(replay.get()));
         }
         requireSavingsOrCurrent(account, "Deposits go to a savings or current account; use a share purchase for the shares account");
 
@@ -113,7 +114,7 @@ public class MoneyMovementService {
             postingService.post(saved, Posting.of(PostingEvent.DEPOSIT, account.getAccountType(), null)
                     .with(AmountPart.PRINCIPAL, amount), now);
             transactionSmsService.deposit(saved, account);
-            return TransactionResponse.from(saved);
+            return CreationResult.created(TransactionResponse.from(saved));
         }
 
         FinancialSettings settings = settingsService.current();
@@ -138,12 +139,12 @@ public class MoneyMovementService {
                 .with(AmountPart.SHARE, shares)
                 .with(AmountPart.REMAINDER, remainder), now);
         transactionSmsService.firstDeposit(saved, account, sharesAccount);
-        return TransactionResponse.from(saved);
+        return CreationResult.created(TransactionResponse.from(saved));
     }
 
     /** Additional shares bought in cash, into the member's shares account. */
     @Transactional
-    public TransactionResponse purchaseShares(TransactionRequest request, Staff staff) {
+    public CreationResult<TransactionResponse> purchaseShares(TransactionRequest request, Staff staff) {
         requireStaff(staff);
         BigDecimal amount = MoneyRules.requireValidAmount(request.getAmount());
         String key = TransactionService.requireValidKey(request.getIdempotencyKey());
@@ -151,13 +152,13 @@ public class MoneyMovementService {
         Optional<TransactionResponse> recorded = alreadyRecorded(key, TransactionType.SHARES, request.getAccountNumber(),
                 null, amount);
         if (recorded.isPresent()) {
-            return recorded.get();
+            return CreationResult.repeated(recorded.get());
         }
         MemberAccount account = accountLockService.lockWithSharesAccount(request.getAccountNumber()).account();
         Optional<Transaction> replay = transactionService.findReplay(key, TransactionType.SHARES,
                 account.getAccountNumber(), amount);
         if (replay.isPresent()) {
-            return TransactionResponse.from(replay.get());
+            return CreationResult.repeated(TransactionResponse.from(replay.get()));
         }
         if (account.getAccountType() != AccountType.SHARES) {
             throw new BadRequestException(ErrorCode.WRONG_ACCOUNT_FOR_PAYMENT_TYPE,
@@ -172,7 +173,7 @@ public class MoneyMovementService {
         postingService.post(saved, Posting.of(PostingEvent.SHARE_PURCHASE, AccountType.SHARES, null)
                 .with(AmountPart.PRINCIPAL, amount), now);
         transactionSmsService.sharePurchase(saved, account);
-        return TransactionResponse.from(saved);
+        return CreationResult.created(TransactionResponse.from(saved));
     }
 
     /**
@@ -182,7 +183,7 @@ public class MoneyMovementService {
      * withdrawn from this account today, not the fees.
      */
     @Transactional
-    public TransactionResponse withdraw(TransactionRequest request, Staff staff) {
+    public CreationResult<TransactionResponse> withdraw(TransactionRequest request, Staff staff) {
         requireStaff(staff);
         BigDecimal amount = MoneyRules.requireValidAmount(request.getAmount());
         String key = TransactionService.requireValidKey(request.getIdempotencyKey());
@@ -190,13 +191,13 @@ public class MoneyMovementService {
         Optional<TransactionResponse> recorded = alreadyRecorded(key, TransactionType.WITHDRAWAL, request.getAccountNumber(),
                 null, amount);
         if (recorded.isPresent()) {
-            return recorded.get();
+            return CreationResult.repeated(recorded.get());
         }
         MemberAccount account = accountLockService.lockForTransaction(request.getAccountNumber());
         Optional<Transaction> replay = transactionService.findReplay(key, TransactionType.WITHDRAWAL,
                 account.getAccountNumber(), amount);
         if (replay.isPresent()) {
-            return TransactionResponse.from(replay.get());
+            return CreationResult.repeated(TransactionResponse.from(replay.get()));
         }
         requireSavingsOrCurrent(account, "Withdrawals are only from savings or current accounts");
 
@@ -231,7 +232,7 @@ public class MoneyMovementService {
                 .with(AmountPart.PRINCIPAL, amount)
                 .with(AmountPart.FEE, fee), now);
         transactionSmsService.withdrawal(saved, account);
-        return TransactionResponse.from(saved);
+        return CreationResult.created(TransactionResponse.from(saved));
     }
 
     /**
@@ -258,7 +259,7 @@ public class MoneyMovementService {
      * member must already have made their first deposit.
      */
     @Transactional
-    public TransactionResponse transfer(TransferRequest request, Staff staff) {
+    public CreationResult<TransactionResponse> transfer(TransferRequest request, Staff staff) {
         requireStaff(staff);
         BigDecimal amount = MoneyRules.requireValidAmount(request.getAmount());
         String key = TransactionService.requireValidKey(request.getIdempotencyKey());
@@ -266,7 +267,7 @@ public class MoneyMovementService {
         Optional<TransactionResponse> recorded = alreadyRecorded(key, TransactionType.TRANSFER,
                 request.getFromAccountNumber(), request.getToAccountNumber(), amount);
         if (recorded.isPresent()) {
-            return recorded.get();
+            return CreationResult.repeated(recorded.get());
         }
         List<MemberAccount> locked = accountLockService.lockForTransfer(request.getFromAccountNumber(),
                 request.getToAccountNumber());
@@ -275,7 +276,7 @@ public class MoneyMovementService {
         Optional<Transaction> replay = transactionService.findReplay(key, TransactionType.TRANSFER,
                 from.getAccountNumber(), to.getAccountNumber(), amount);
         if (replay.isPresent()) {
-            return TransactionResponse.from(replay.get());
+            return CreationResult.repeated(TransactionResponse.from(replay.get()));
         }
         requireSavingsOrCurrent(from, "Transfers are only between savings and current accounts");
         requireSavingsOrCurrent(to, "Transfers are only between savings and current accounts");
@@ -299,7 +300,7 @@ public class MoneyMovementService {
         postingService.post(saved, Posting.of(PostingEvent.TRANSFER, from.getAccountType(), to.getAccountType())
                 .with(AmountPart.PRINCIPAL, amount), now);
         transactionSmsService.transfer(saved, from, to);
-        return TransactionResponse.from(saved);
+        return CreationResult.created(TransactionResponse.from(saved));
     }
 
     @Transactional(readOnly = true)

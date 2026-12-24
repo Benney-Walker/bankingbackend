@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorSubmissionResponse;
 import com.bynexlabs.bankingbackend.Repository.CollectorSubmissionRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
@@ -120,8 +121,10 @@ class CollectorSubmissionServiceTest {
         Transaction failed = payment("15", TransactionStatus.FAILED);
         when(transactionRepo.findUnsubmittedCollectorPayments(collector.getId())).thenReturn(List.of(first, second, failed));
 
-        CollectorSubmissionResponse response = service.submit(collector);
+        CreationResult<CollectorSubmissionResponse> result = service.submit(collector);
+        CollectorSubmissionResponse response = result.body();
 
+        assertThat(result.newlyCreated()).isTrue();
         assertThat(response.status()).isEqualTo(CollectorSubmissionStatus.SUBMITTED);
         assertThat(response.paymentCount()).isEqualTo(2);
         assertThat(response.expectedAmount()).isEqualByComparingTo("50.50");
@@ -138,7 +141,10 @@ class CollectorSubmissionServiceTest {
         when(submissionRepo.findByCollector_IdAndStatus(collector.getId(), CollectorSubmissionStatus.SUBMITTED))
                 .thenReturn(Optional.of(open));
 
-        assertThat(service.submit(collector).submissionId()).isEqualTo(open.getId());
+        CreationResult<CollectorSubmissionResponse> result = service.submit(collector);
+
+        assertThat(result.newlyCreated()).isFalse();
+        assertThat(result.body().submissionId()).isEqualTo(open.getId());
         verify(submissionRepo, never()).save(any());
     }
 
@@ -185,7 +191,7 @@ class CollectorSubmissionServiceTest {
 
     @Test
     void aDayWithNoPaymentsCanStillBeClosed() {
-        CollectorSubmissionResponse response = service.submit(collector);
+        CollectorSubmissionResponse response = service.submit(collector).body();
 
         assertThat(response.paymentCount()).isZero();
         assertThat(response.expectedAmount()).isEqualByComparingTo("0");

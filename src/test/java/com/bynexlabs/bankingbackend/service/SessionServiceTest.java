@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.staff.StaffResponse;
 import com.bynexlabs.bankingbackend.Repository.RefreshTokenRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
@@ -350,9 +351,13 @@ class SessionServiceTest {
     void branchAgentReleasesThePhoneAndTheCollectorIsSignedOut() {
         when(staffRepo.findByStaffId("900111")).thenReturn(Optional.of(phoneCollector));
         when(staffRepo.releaseDevice(phoneCollector.getId())).thenReturn(1);
+        ReflectionTestUtils.setField(phoneCollector, "deviceRegisteredAt", LocalDateTime.of(2026, 11, 12, 8, 0));
 
-        service.releaseDevice("900111", branchAgent, false);
+        StaffResponse released = service.releaseDevice("900111", branchAgent, false);
 
+        // The answer shows the phone gone; the loaded record itself is left alone.
+        assertThat(released.getStaffId()).isEqualTo("900111");
+        assertThat(released.getDeviceRegisteredAt()).isNull();
         verify(refreshTokenRepo).revokeAllForStaff(phoneCollector.getId(), SessionEndReason.DEVICE_RELEASED, NOW);
         verify(staffRepo).cutSessions(phoneCollector.getId(), CUTOFF);
         verify(auditLogService).record(AuditAction.COLLECTOR_DEVICE_RELEASED, AuditTargetType.STAFF, "900111",

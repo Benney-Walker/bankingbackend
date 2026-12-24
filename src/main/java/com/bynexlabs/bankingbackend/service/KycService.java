@@ -33,7 +33,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -47,7 +46,6 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.ArrayList;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -201,7 +199,7 @@ public class KycService {
 
     /** Owner rule (2026-11-07): only an ADMINISTRATOR approves or rejects KYC manually. */
     @Transactional
-    public ResponseEntity<?> approveKycInfoManually(UUID memberId, Staff staff) {
+    public KycRecordResponse approveKycInfoManually(UUID memberId, Staff staff) {
         if (staff == null) {
             // JwtAuthenticationFilter already rejects inactive staff; this guards against a
             // staff record that disappeared mid-request.
@@ -217,9 +215,7 @@ public class KycService {
         auditLogService.recordAs(staff.getStaffId(), AuditAction.KYC_APPROVED, AuditTargetType.MEMBER, memberId,
                 "Member and accounts activated");
 
-        return ResponseEntity.ok(Map.of(
-                "status", "success"
-        ));
+        return KycRecordResponse.from(kycRecord);
     }
 
     /**
@@ -227,7 +223,7 @@ public class KycService {
      * who registered the member can then upload a clearer document.
      */
     @Transactional
-    public ResponseEntity<?> rejectKycManually(UUID memberId, String reason, Staff staff) {
+    public KycRecordResponse rejectKycManually(UUID memberId, String reason, Staff staff) {
         if (reason == null || reason.isBlank()) {
             throw new BadRequestException(ErrorCode.REJECTION_REASON_REQUIRED, "A rejection reason is required");
         }
@@ -249,9 +245,7 @@ public class KycService {
         auditLogService.recordAs(staff.getStaffId(), AuditAction.KYC_REJECTED, AuditTargetType.MEMBER, memberId,
                 "Reason: " + reason);
 
-        return ResponseEntity.ok(Map.of(
-                "status", "success"
-        ));
+        return KycRecordResponse.from(kycRecord);
     }
 
     // Only a document still under review can be approved or rejected. The record is locked so a

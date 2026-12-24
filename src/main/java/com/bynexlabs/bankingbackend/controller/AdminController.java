@@ -24,7 +24,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -93,7 +92,7 @@ public class AdminController {
 
     /** Manual KYC review: VERIFIED activates the member and accounts; REJECTED needs a reason. */
     @PatchMapping("/members/{memberId}/kyc/status")
-    public ResponseEntity<?> reviewKyc(@PathVariable UUID memberId, @Valid @RequestBody KycStatusRequest request) {
+    public KycRecordResponse reviewKyc(@PathVariable UUID memberId, @Valid @RequestBody KycStatusRequest request) {
         Staff staff = staffProvider.getStaff();
         if (KycStatus.valueOf(request.getStatus()) == KycStatus.REJECTED) {
             return kycService.rejectKycManually(memberId, request.getReason(), staff);

@@ -64,12 +64,12 @@ public class StaffController {
     /**
      * Releases a collector's registered phone (lost, replaced or reinstalled) and signs them out
      * everywhere; their next sign-in registers the new phone. Agents for their own branch's
-     * collectors, administrators for all (owner decision 2026-11-23).
+     * collectors, administrators for all (owner decision 2026-11-23). Answers 200 with the
+     * collector's record, which no longer shows a registered phone.
      */
     @DeleteMapping("/collectors/{staffId}/device")
-    public ResponseEntity<Void> releaseCollectorDevice(@PathVariable String staffId) {
-        sessionService.releaseDevice(staffId, staffProvider.getStaff(), staffProvider.hasRole(Roles.MANAGER));
-        return ResponseEntity.noContent().build();
+    public StaffResponse releaseCollectorDevice(@PathVariable String staffId) {
+        return sessionService.releaseDevice(staffId, staffProvider.getStaff(), staffProvider.hasRole(Roles.MANAGER));
     }
 
     /**

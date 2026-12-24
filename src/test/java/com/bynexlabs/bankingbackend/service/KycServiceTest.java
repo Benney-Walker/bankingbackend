@@ -486,8 +486,11 @@ class KycServiceTest {
         when(kycRepository.findByMember_Id(memberId)).thenReturn(Optional.of(record));
         when(kycRepository.lockById(recordId)).thenReturn(Optional.of(record));
 
-        kycService.rejectKycManually(memberId, "Photo is blurry; date of birth unreadable", admin);
+        KycRecordResponse response = kycService.rejectKycManually(memberId, "Photo is blurry; date of birth unreadable", admin);
 
+        // The answer is the changed KYC record.
+        assertThat(response.getStatus()).isEqualTo(KycStatus.REJECTED);
+        assertThat(response.getReason()).isEqualTo("Photo is blurry; date of birth unreadable");
         assertThat(record.getStatus()).isEqualTo(KycStatus.REJECTED);
         assertThat(record.getRejectionReason()).isEqualTo("Photo is blurry; date of birth unreadable");
         assertThat(record.getStaff()).isSameAs(admin);

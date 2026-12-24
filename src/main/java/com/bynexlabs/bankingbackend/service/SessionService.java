@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.staff.StaffResponse;
 import com.bynexlabs.bankingbackend.Repository.RefreshTokenRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
@@ -211,7 +212,7 @@ public class SessionService {
 
     /** Releases the collector's phone and ends their sessions. Agents: own branch's collectors only. */
     @Transactional
-    public void releaseDevice(String collectorStaffId, Staff releasedBy, boolean releasedByManager) {
+    public StaffResponse releaseDevice(String collectorStaffId, Staff releasedBy, boolean releasedByManager) {
         Staff collector = staffRepo.findByStaffId(collectorStaffId)
                 .filter(staff -> staff.getRoles() != null
                         && staff.getRoles().stream().anyMatch(role -> role.getRole() == Roles.COLLECTOR))
@@ -227,6 +228,12 @@ public class SessionService {
         endAllSessions(collector.getId(), SessionEndReason.DEVICE_RELEASED);
         auditLogService.record(AuditAction.COLLECTOR_DEVICE_RELEASED, AuditTargetType.STAFF, collectorStaffId,
                 "Released by " + releasedBy.getStaffId());
+        // The phone was cleared by a bulk update, so the loaded record still shows it. Only the
+        // answer is corrected: changing the managed record would make Hibernate write its stale
+        // session cut-off back over the one endAllSessions just set.
+        StaffResponse released = StaffResponse.from(collector);
+        released.setDeviceRegisteredAt(null);
+        return released;
     }
 
     /** Daily housekeeping: expired tokens are deleted after 30 days. */

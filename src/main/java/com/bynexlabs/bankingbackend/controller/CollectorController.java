@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * The collector app's API. /api/v1/collectors/me/** is COLLECTOR-only (SecurityConfig); every action
@@ -65,6 +67,12 @@ public class CollectorController {
         return paymentService.daySummary(staffProvider.getStaff(), date);
     }
 
+    /** One of the collector's own payments (404 for anyone else's). */
+    @GetMapping("/payments/{transactionId}")
+    public CollectorPaymentResponse payment(@PathVariable UUID transactionId) {
+        return paymentService.get(transactionId, staffProvider.getStaff());
+    }
+
     /**
      * Location points from the phone: every 5 minutes and on each payment, offline ones in
      * batches when the connection returns (at most 500 a call). Re-sent points are stored once.
@@ -82,6 +90,12 @@ public class CollectorController {
     @PostMapping("/submissions")
     public CollectorSubmissionResponse submitDay() {
         return submissionService.submit(staffProvider.getStaff());
+    }
+
+    /** One of the collector's own submissions with its payments (404 for anyone else's). */
+    @GetMapping("/submissions/{submissionId}")
+    public CollectorSubmissionResponse submission(@PathVariable UUID submissionId) {
+        return submissionService.ownSubmission(submissionId, staffProvider.getStaff());
     }
 
     /** The collector's own submissions and their outcome, newest first. */

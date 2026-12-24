@@ -5,10 +5,12 @@ import com.bynexlabs.bankingbackend.DTO.loan.LoanProductResponse;
 import com.bynexlabs.bankingbackend.Repository.LoanProductRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.constant.InterestType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
+import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.LoanProduct;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -125,5 +127,29 @@ class LoanProductServiceTest {
         assertThat(response.active()).isFalse();
         verify(auditLogService).recordAs("900001", AuditAction.LOAN_PRODUCT_UPDATED, AuditTargetType.LOAN_PRODUCT, "7",
                 "active true -> false");
+    }
+
+    private static LoanProduct productSwitchedOn(boolean active) {
+        return LoanProduct.builder().id(7).name("Susu Loan").baseInterestRate(new BigDecimal("0.1250"))
+                .minAmount(new BigDecimal("100")).maxAmount(new BigDecimal("5000")).maxTermMonths(12)
+                .processingFeeType(FeeType.PERCENTAGE).processingFeeValue(new BigDecimal("2")).guarantorsRequired(1)
+                .isActive(active).build();
+    }
+
+    @Test
+    void agentsGetAnActiveProduct() {
+        when(productRepo.findById(7)).thenReturn(Optional.of(productSwitchedOn(true)));
+
+        assertThat(service.get(7, false).name()).isEqualTo("Susu Loan");
+    }
+
+    @Test
+    void aSwitchedOffProductIsNotFoundForAgentsButShownToManagers() {
+        when(productRepo.findById(7)).thenReturn(Optional.of(productSwitchedOn(false)));
+
+        assertThatThrownBy(() -> service.get(7, false))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .extracting("code").isEqualTo(ErrorCode.LOAN_PRODUCT_NOT_FOUND);
+        assertThat(service.get(7, true).active()).isFalse();
     }
 }

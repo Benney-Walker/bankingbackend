@@ -70,6 +70,11 @@ public class AdminController {
      * APPROVED applies the proposed change and texts the member (administrators may review their
      * own proposals); REJECTED needs a reason, which the proposer sees.
      */
+    @GetMapping("/member-update-requests/{requestId}")
+    public MemberUpdateProposalResponse getMemberUpdate(@PathVariable UUID requestId) {
+        return memberUpdateProposalService.get(requestId);
+    }
+
     @PatchMapping("/member-update-requests/{requestId}/status")
     public MemberUpdateProposalResponse reviewMemberUpdate(@PathVariable UUID requestId,
                                                            @Valid @RequestBody MemberUpdateStatusRequest request) {

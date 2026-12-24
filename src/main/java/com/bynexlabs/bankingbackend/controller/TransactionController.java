@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 /**
  * Money movements at the office, for managers and agents (the /api/v1/** rule in
@@ -60,6 +61,11 @@ public class TransactionController {
     @PostMapping("/transfers")
     public TransactionResponse transfer(@Valid @RequestBody TransferRequest request) {
         return moneyMovementService.transfer(request, staffProvider.getStaff());
+    }
+
+    @GetMapping("/transactions/{transactionId}")
+    public TransactionResponse getTransaction(@PathVariable UUID transactionId) {
+        return moneyMovementService.getTransaction(transactionId);
     }
 
     @GetMapping("/accounts/{accountNumber}")

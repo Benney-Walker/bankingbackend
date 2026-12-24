@@ -55,6 +55,12 @@ public class LoanController {
         return productService.list(staffProvider.hasRole(Roles.MANAGER));
     }
 
+    /** One product; as in the list, agents only see it while it is active. */
+    @GetMapping("/loan-products/{productId}")
+    public LoanProductResponse product(@PathVariable Integer productId) {
+        return productService.get(productId, staffProvider.hasRole(Roles.MANAGER));
+    }
+
     @PostMapping("/loan-products")
     @ResponseStatus(HttpStatus.CREATED)
     public LoanProductResponse createProduct(@Valid @RequestBody LoanProductRequest request) {

@@ -8,6 +8,7 @@ import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
+import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.Branch;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -30,6 +31,14 @@ public class BranchService {
     public Branch getBranchDetails(UUID branchId){
         return branchRepo.findById(branchId).orElseThrow(()
                 -> new ConflictException(ErrorCode.BRANCH_NOT_FOUND, "Branch information cannot be found"));
+    }
+
+    /** One branch, the target of a new branch's Location header. */
+    @Transactional(readOnly = true)
+    public BranchResponse getBranch(UUID branchId) {
+        return branchRepo.findById(branchId)
+                .map(BranchResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.BRANCH_NOT_FOUND, "Branch not found"));
     }
 
     /** Every branch, by name: for choosing a branch when adding staff or registering a member. */

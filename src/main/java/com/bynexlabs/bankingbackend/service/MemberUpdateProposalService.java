@@ -150,6 +150,15 @@ public class MemberUpdateProposalService {
                 pageRequest(page, size)).map(MemberUpdateProposalResponse::from));
     }
 
+    /** One proposal with its outcome, for managers. */
+    @Transactional(readOnly = true)
+    public MemberUpdateProposalResponse get(UUID requestId) {
+        return proposalRepo.findById(requestId)
+                .map(MemberUpdateProposalResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.UPDATE_REQUEST_NOT_FOUND,
+                        "Update request not found"));
+    }
+
     /** The signed-in staff member's own proposals and their outcome, newest first. */
     @Transactional(readOnly = true)
     public PagedModel<MemberUpdateProposalResponse> mine(Staff requester, int page, int size) {

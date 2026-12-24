@@ -146,6 +146,19 @@ public class CollectorPaymentService {
         return response(transaction);
     }
 
+    /**
+     * One of the collector's own payments. Another collector's payment, or an office transaction,
+     * answers 404 as if it didn't exist.
+     */
+    @Transactional(readOnly = true)
+    public CollectorPaymentResponse get(UUID transactionId, Staff collector) {
+        return transactionRepo.findById(transactionId)
+                .filter(payment -> isOwnPayment(payment, collector))
+                .map(this::response)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.TRANSACTION_NOT_FOUND,
+                        "Payment not found"));
+    }
+
     /** The collector's own payments on a day (default today), newest first, with totals. */
     @Transactional(readOnly = true)
     public CollectorDaySummary daySummary(Staff collector, LocalDate date) {
@@ -248,14 +261,17 @@ public class CollectorPaymentService {
     }
 
     private static Transaction requireOwnPayment(Transaction transaction, Staff collector) {
-        boolean own = transaction.getChannel() == TransactionChannel.COLLECTOR
-                && transaction.getInitiatedBy() != null
-                && transaction.getInitiatedBy().getId().equals(collector.getId());
-        if (!own) {
+        if (!isOwnPayment(transaction, collector)) {
             throw new ConflictException(ErrorCode.IDEMPOTENCY_KEY_REUSED,
                     "This idempotency key was already used for a different transaction");
         }
         return transaction;
+    }
+
+    private static boolean isOwnPayment(Transaction transaction, Staff collector) {
+        return transaction.getChannel() == TransactionChannel.COLLECTOR
+                && transaction.getInitiatedBy() != null
+                && transaction.getInitiatedBy().getId().equals(collector.getId());
     }
 
     private static TransactionType typeFor(CollectorPaymentType type) {

@@ -13,6 +13,7 @@ import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
+import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.Branch;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberUpdateProposal;
@@ -217,5 +218,23 @@ class MemberUpdateProposalServiceTest {
         assertThatThrownBy(() -> service.approve(proposal.getId(), admin)).isInstanceOf(ConflictException.class);
         assertThat(proposal.getStatus()).isEqualTo(ApplicationStatus.PENDING);
         verifyNoInteractions(outboxService);
+    }
+
+    @Test
+    void managerReadsOneProposal() {
+        MemberUpdateProposal proposal = pending(agent);
+        when(proposalRepo.findById(proposal.getId())).thenReturn(Optional.of(proposal));
+
+        assertThat(service.get(proposal.getId()).requestId()).isEqualTo(proposal.getId());
+    }
+
+    @Test
+    void unknownProposalIsNotFound() {
+        UUID unknown = UUID.randomUUID();
+        when(proposalRepo.findById(unknown)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.get(unknown))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .extracting("code").isEqualTo(ErrorCode.UPDATE_REQUEST_NOT_FOUND);
     }
 }

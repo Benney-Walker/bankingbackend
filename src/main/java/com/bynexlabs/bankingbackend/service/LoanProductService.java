@@ -79,6 +79,16 @@ public class LoanProductService {
         return LoanProductResponse.from(saved);
     }
 
+    /** One product. As in the list, a switched-off product is only shown to managers (404 otherwise). */
+    @Transactional(readOnly = true)
+    public LoanProductResponse get(Integer productId, boolean includeInactive) {
+        return productRepo.findById(productId)
+                .filter(product -> includeInactive || Boolean.TRUE.equals(product.getIsActive()))
+                .map(LoanProductResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.LOAN_PRODUCT_NOT_FOUND,
+                        "Loan product not found"));
+    }
+
     /** Replaces the product's terms, including switching it off or on. */
     @Transactional
     public LoanProductResponse update(Integer productId, LoanProductRequest request, String adminStaffId) {

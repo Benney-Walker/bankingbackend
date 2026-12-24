@@ -6,7 +6,9 @@ import com.bynexlabs.bankingbackend.DTO.provisioning.BranchInfo;
 import com.bynexlabs.bankingbackend.Repository.BranchRepo;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
+import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.Branch;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,5 +110,22 @@ class BranchServiceTest {
         ArgumentCaptor<Branch> saved = ArgumentCaptor.forClass(Branch.class);
         verify(branchRepo).save(saved.capture());
         return saved.getValue();
+    }
+
+    @Test
+    void getsOneBranchWithItsIdAndName() {
+        Branch tarkwa = Branch.builder().id(SAVED_BRANCH_ID).name("TARKWA").build();
+        when(branchRepo.findById(SAVED_BRANCH_ID)).thenReturn(Optional.of(tarkwa));
+
+        assertThat(branchService.getBranch(SAVED_BRANCH_ID)).isEqualTo(new BranchResponse(SAVED_BRANCH_ID, "TARKWA"));
+    }
+
+    @Test
+    void unknownBranchIsNotFound() {
+        when(branchRepo.findById(SAVED_BRANCH_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> branchService.getBranch(SAVED_BRANCH_ID))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .extracting("code").isEqualTo(ErrorCode.BRANCH_NOT_FOUND);
     }
 }

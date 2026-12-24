@@ -8,6 +8,7 @@ import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
@@ -15,6 +16,7 @@ import com.bynexlabs.bankingbackend.constant.TransactionStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
+import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.FinancialSettings;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
@@ -565,5 +567,29 @@ class MoneyMovementServiceTest {
                 new BigDecimal("10.50"))).isEqualTo(new BigDecimal("0.11"));
         assertThat(MoneyMovementService.withdrawalFee(feeSettings(true, FeeType.PERCENTAGE, "1"),
                 new BigDecimal("10.40"))).isEqualTo(new BigDecimal("0.10"));
+    }
+
+    @Test
+    void getsOneTransactionById() {
+        MemberAccount savings = account(member(), "1000000001", AccountType.SAVINGS, "100");
+        Transaction deposit = Transaction.builder().id(UUID.randomUUID()).idempotencyKey("key-1")
+                .transactionType(TransactionType.DEPOSIT).amount(new BigDecimal("30")).memberAccount(savings)
+                .initiatedBy(agent).status(TransactionStatus.COMPLETED).build();
+        when(transactionRepo.findById(deposit.getId())).thenReturn(Optional.of(deposit));
+
+        TransactionResponse response = service.getTransaction(deposit.getId());
+
+        assertThat(response.getTransactionId()).isEqualTo(deposit.getId());
+        assertThat(response.getAccountNumber()).isEqualTo("1000000001");
+    }
+
+    @Test
+    void unknownTransactionIsNotFound() {
+        UUID unknown = UUID.randomUUID();
+        when(transactionRepo.findById(unknown)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getTransaction(unknown))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .extracting("code").isEqualTo(ErrorCode.TRANSACTION_NOT_FOUND);
     }
 }

@@ -37,6 +37,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Deposits, share purchases, withdrawals and transfers recorded at the office by administrators
@@ -304,6 +305,15 @@ public class MoneyMovementService {
     @Transactional(readOnly = true)
     public AccountBalanceResponse getAccount(String accountNumber) {
         return AccountBalanceResponse.from(findAccount(accountNumber));
+    }
+
+    /** One transaction, for managers and agents of any branch (as for account history). */
+    @Transactional(readOnly = true)
+    public TransactionResponse getTransaction(UUID transactionId) {
+        return transactionRepo.findById(transactionId)
+                .map(TransactionResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.TRANSACTION_NOT_FOUND,
+                        "Transaction not found"));
     }
 
     /** Newest first; includes transfers into the account and first deposits that bought its shares. */

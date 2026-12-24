@@ -18,6 +18,7 @@ import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
+import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.Branch;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
@@ -333,5 +334,37 @@ class CollectorPaymentServiceTest {
         assertThat(summary.savingsTotal()).isEqualByComparingTo("20");
         assertThat(summary.sharesTotal()).isEqualByComparingTo("15");
         assertThat(summary.total()).isEqualByComparingTo("35");
+    }
+
+    @Test
+    void collectorReadsTheirOwnPayment() {
+        MemberAccount savings = account(member(tarkwa), "1000000001", AccountType.SAVINGS);
+        Transaction payment = pending(savings, "20", PHONE_CREATED);
+        when(transactionRepo.findById(payment.getId())).thenReturn(Optional.of(payment));
+
+        assertThat(service.get(payment.getId(), collector).transactionId()).isEqualTo(payment.getId());
+    }
+
+    @Test
+    void anotherCollectorsPaymentIsNotFound() {
+        MemberAccount savings = account(member(tarkwa), "1000000001", AccountType.SAVINGS);
+        Transaction payment = pending(savings, "20", PHONE_CREATED);
+        Staff otherCollector = Staff.builder().id(UUID.randomUUID()).staffId("900111").branch(tarkwa).build();
+        when(transactionRepo.findById(payment.getId())).thenReturn(Optional.of(payment));
+
+        assertThatThrownBy(() -> service.get(payment.getId(), otherCollector))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .extracting("code").isEqualTo(ErrorCode.TRANSACTION_NOT_FOUND);
+    }
+
+    @Test
+    void anOfficeTransactionIsNotACollectorPayment() {
+        MemberAccount savings = account(member(tarkwa), "1000000001", AccountType.SAVINGS);
+        Transaction office = pending(savings, "20", PHONE_CREATED);
+        office.setChannel(TransactionChannel.OFFICE);
+        when(transactionRepo.findById(office.getId())).thenReturn(Optional.of(office));
+
+        assertThatThrownBy(() -> service.get(office.getId(), collector))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 }

@@ -138,6 +138,16 @@ public class CollectorSubmissionService {
                 .map(submission -> response(submission, false)));
     }
 
+    /** One of the collector's own submissions with its payments; another collector's answers 404. */
+    @Transactional(readOnly = true)
+    public CollectorSubmissionResponse ownSubmission(UUID submissionId, Staff collector) {
+        return submissionRepo.findById(submissionId)
+                .filter(submission -> submission.getCollector().getId().equals(collector.getId()))
+                .map(submission -> response(submission, true))
+                .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.SUBMISSION_NOT_FOUND,
+                        "Submission not found"));
+    }
+
     /**
      * Called before a payment is recorded. Locks the collector's row so a payment and a submission
      * can't happen at the same moment, then refuses once the day is closed.

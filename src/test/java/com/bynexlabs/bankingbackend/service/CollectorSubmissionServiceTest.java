@@ -6,6 +6,7 @@ import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
 import com.bynexlabs.bankingbackend.constant.CollectorSubmissionStatus;
+import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.constant.SessionEndReason;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
@@ -14,6 +15,7 @@ import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
+import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.models.Branch;
 import com.bynexlabs.bankingbackend.models.CollectorSubmission;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -350,5 +352,28 @@ class CollectorSubmissionServiceTest {
         service.list(CollectorSubmissionStatus.APPROVED, 0, 20, administrator, true);
 
         verify(submissionRepo, never()).findByStatusAndBranch_Id(any(), any(), any());
+    }
+
+    @Test
+    void collectorReadsTheirOwnSubmissionWithItsPayments() {
+        CollectorSubmission submission = submitted("40");
+        when(submissionRepo.findById(submission.getId())).thenReturn(Optional.of(submission));
+        when(transactionRepo.findByCollectorSubmission_IdOrderByCreatedAtAsc(submission.getId())).thenReturn(List.of());
+
+        CollectorSubmissionResponse response = service.ownSubmission(submission.getId(), collector);
+
+        assertThat(response.submissionId()).isEqualTo(submission.getId());
+        assertThat(response.payments()).isEmpty();
+    }
+
+    @Test
+    void anotherCollectorsSubmissionIsNotFound() {
+        CollectorSubmission submission = submitted("40");
+        Staff otherCollector = Staff.builder().id(UUID.randomUUID()).staffId("900111").branch(tarkwa).build();
+        when(submissionRepo.findById(submission.getId())).thenReturn(Optional.of(submission));
+
+        assertThatThrownBy(() -> service.ownSubmission(submission.getId(), otherCollector))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .extracting("code").isEqualTo(ErrorCode.SUBMISSION_NOT_FOUND);
     }
 }

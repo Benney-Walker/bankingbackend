@@ -1,10 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
-import com.bynexlabs.bankingbackend.DTO.ocr.ExtractedIdDocument;
-import com.bynexlabs.bankingbackend.DTO.ocr.ExtractedValue;
-import com.bynexlabs.bankingbackend.DTO.ocr.IdDocumentField;
 import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
-import com.bynexlabs.bankingbackend.DTO.rabbitMQ.KycVerificationEvent;
 import com.bynexlabs.bankingbackend.Repository.MemberKycRecordRepo;
 import com.bynexlabs.bankingbackend.Repository.MemberRepository;
 import com.bynexlabs.bankingbackend.Utility.AfterCommitAction;
@@ -16,7 +12,6 @@ import com.bynexlabs.bankingbackend.exception.ForbiddenException;
 import com.bynexlabs.bankingbackend.Utility.IdNumberRules;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
-import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
 import com.bynexlabs.bankingbackend.constant.AuditTargetType;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
@@ -41,24 +36,13 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeParseException;
-import java.time.LocalDate;
 import java.util.Arrays;
-import java.util.List;
-import java.util.ArrayList;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
- * KYC submission, automated verification steps and manual approval.
- *
- * Automated verification runs in three steps (driven by AsyncService) so that no database
- * transaction is open while R2 or the OCR provider is being called:
- * 1. startAutomatedVerification: short read-only transaction, returns what the OCR step needs;
- * 2. download + OCR (OcrInterface, provider-neutral), outside any transaction;
- * 3. completeAutomatedVerification / sendToManualReview: short transaction with the record locked.
- * Steps 1 and 3 only act on PENDING records, so a duplicate message or a manual approval that
- * happened in the meantime is left alone.
+ * KYC submission and review. Staff review every document themselves (owner, 2026-12-24): there is
+ * no OCR or automated check, so an upload goes straight to MANUAL_REVIEW for a person to approve
+ * or reject. OCR only ever read the card; it never proved a document genuine.
  */
 @Slf4j
 @Service
@@ -71,13 +55,9 @@ public class KycService {
 
     private final StorageService storageService;
 
-    private final OutboxService outboxService;
-
     private final MemberAccountService memberAccountService;
 
     private final AuditLogService auditLogService;
-
-    private static final float CONFIDENCE_THRESHOLD = 85.0f; // 85% confidence required
 
     /**
      * First submission, or re-upload after a rejection. Owner rules (D8, 2026-11-07): one KYC record
@@ -131,7 +111,7 @@ public class KycService {
         }
         kycRecord.setDocumentType(type);
         kycRecord.setIdNumber(normalizedIdNumber);
-        kycRecord.setStatus(KycStatus.PENDING);
+        kycRecord.setStatus(KycStatus.MANUAL_REVIEW);
         kycRecord.setDocumentUrl(documentKey);
 
         MemberKycRecord savedRecord;
@@ -145,12 +125,6 @@ public class KycService {
                     "A KYC record for this member or this ID number already exists");
         }
 
-        // Through the outbox: the verification message exists only if the record committed,
-        // so the consumer can never look for a record that isn't saved yet.
-        KycVerificationEvent kycEvent = KycVerificationEvent.builder()
-                .kycRecordId(savedRecord.getId())
-                .build();
-        outboxService.enqueue(RabbitMQConfig.EXCHANGE_NAME, RabbitMQConfig.KYC_VERIFICATION_ROUTING_KEY, kycEvent);
         // The ID number isn't repeated in the log; it's on the KYC record.
         auditLogService.recordAs(uploader.getStaffId(),
                 existing == null ? AuditAction.KYC_SUBMITTED : AuditAction.KYC_RESUBMITTED,
@@ -248,8 +222,9 @@ public class KycService {
         return KycRecordResponse.from(kycRecord);
     }
 
-    // Only a document still under review can be approved or rejected. The record is locked so a
-    // review can't overlap with the automated check writing its result.
+    // Only a document still under review can be approved or rejected; PENDING is accepted for
+    // records saved before reviews became manual-only. The record is locked so two reviews of the
+    // same document can't both go through.
     private MemberKycRecord reviewableRecord(UUID memberId) {
         MemberKycRecord found = kycRepository.findByMember_Id(memberId)
                 .orElseThrow(() -> new ConflictException(ErrorCode.KYC_NOT_SUBMITTED,
@@ -344,141 +319,7 @@ public class KycService {
         }
     }
 
-    // ----- Automated verification steps (see class comment) -----
-
-    @Transactional(readOnly = true)
-    /** The document's storage key, or nothing when the record is no longer PENDING. */
-    public Optional<String> startAutomatedVerification(UUID kycRecordId) {
-        // With the outbox the record is always committed before its message is sent, so a
-        // missing record is unexpected: throwing lets the message retry and then dead-letter.
-        MemberKycRecord record = kycRepository.findById(kycRecordId)
-                .orElseThrow(() -> new IllegalStateException("KYC record " + kycRecordId + " not found"));
-        if (record.getStatus() != KycStatus.PENDING) {
-            log.info("KYC record {} is already {}; skipping automated verification", kycRecordId, record.getStatus());
-            return Optional.empty();
-        }
-        return Optional.of(extractKeyFromUrl(record.getDocumentUrl()));
-    }
-
-    @Transactional
-    public void completeAutomatedVerification(UUID kycRecordId, ExtractedIdDocument extracted) {
-        MemberKycRecord record = lockPendingRecord(kycRecordId);
-        if (record != null) {
-            verifyAndRoute(record, record.getMember(), extracted);
-        }
-    }
-
-    @Transactional
-    public void sendToManualReview(UUID kycRecordId, String reason) {
-        MemberKycRecord record = lockPendingRecord(kycRecordId);
-        if (record != null) {
-            sendRecordToManualReview(record, reason);
-        }
-    }
-
-    private MemberKycRecord lockPendingRecord(UUID kycRecordId) {
-        MemberKycRecord record = kycRepository.lockById(kycRecordId)
-                .orElseThrow(() -> new IllegalStateException("KYC record " + kycRecordId + " not found"));
-        if (record.getStatus() != KycStatus.PENDING) {
-            log.info("KYC record {} became {} during automated verification; leaving it", kycRecordId, record.getStatus());
-            return null;
-        }
-        return record;
-    }
-
-    //  -----Helpers----
-
-    /**
-     * Owner rules (2026-11-07): first name, last name, date of birth and ID number must each be read
-     * with at least 85% confidence and must all match what was entered, or the record goes to
-     * manual review. Nothing is guessed: an unreadable or ambiguous value is treated as no match.
-     * OCR matching confirms the document's text agrees with the entered details; it does not prove
-     * the document is genuine.
-     */
-    void verifyAndRoute(MemberKycRecord record, Member member, ExtractedIdDocument extracted) {
-        List<String> unreadable = new ArrayList<>();
-        ExtractedValue firstName = confidentValue(extracted, IdDocumentField.FIRST_NAME, "first name", unreadable);
-        ExtractedValue lastName = confidentValue(extracted, IdDocumentField.LAST_NAME, "last name", unreadable);
-        ExtractedValue dateOfBirth = confidentValue(extracted, IdDocumentField.DATE_OF_BIRTH, "date of birth", unreadable);
-        ExtractedValue idNumber = confidentValue(extracted, IdDocumentField.DOCUMENT_NUMBER, "ID number", unreadable);
-        if (!unreadable.isEmpty()) {
-            sendRecordToManualReview(record, "Automated OCR could not read with enough confidence: "
-                    + String.join(", ", unreadable) + ". Image may be blurry or obscured.");
-            return;
-        }
-
-        List<String> mismatches = new ArrayList<>();
-        if (!sameText(member.getFirstName(), firstName.text())) {
-            mismatches.add(String.format("first name (profile '%s', document '%s')", member.getFirstName(), firstName.text()));
-        }
-        if (!sameText(member.getLastName(), lastName.text())) {
-            mismatches.add(String.format("last name (profile '%s', document '%s')", member.getLastName(), lastName.text()));
-        }
-        LocalDate documentDob = isoDate(dateOfBirth.normalizedText());
-        if (documentDob == null) {
-            mismatches.add(String.format("date of birth (document '%s' could not be read as a date)", dateOfBirth.text()));
-        } else if (!documentDob.equals(member.getDateOfBirth())) {
-            mismatches.add(String.format("date of birth (profile %s, document %s)", member.getDateOfBirth(), documentDob));
-        }
-        if (record.getIdNumber() == null || !sameIdNumber(record.getIdNumber(), idNumber.text())) {
-            mismatches.add(String.format("ID number (entered '%s', document '%s')", record.getIdNumber(), idNumber.text()));
-        }
-
-        if (mismatches.isEmpty()) {
-            memberAccountService.activateMemberAccounts(member, record, VerificationMethod.AUTOMATED, null);
-            auditLogService.recordSystem(AuditAction.KYC_AUTO_VERIFIED, AuditTargetType.MEMBER, member.getId(),
-                    "Member and accounts activated");
-        } else {
-            sendRecordToManualReview(record, "Details did not match: " + String.join("; ", mismatches));
-        }
-    }
-
-    private static ExtractedValue confidentValue(ExtractedIdDocument extracted, IdDocumentField field,
-                                                 String label, List<String> unreadable) {
-        ExtractedValue value = extracted.get(field).orElse(null);
-        if (value == null || value.text() == null || value.text().isBlank() || value.confidence() < CONFIDENCE_THRESHOLD) {
-            unreadable.add(label);
-            return null;
-        }
-        return value;
-    }
-
-    private void sendRecordToManualReview(MemberKycRecord record, String reason) {
-        record.setStatus(KycStatus.MANUAL_REVIEW);
-        record.setRejectionReason(reason);
-        kycRepository.save(record);
-        // The reason can quote names and ID numbers, so it stays on the KYC record only.
-        auditLogService.recordSystem(AuditAction.KYC_SENT_TO_MANUAL_REVIEW, AuditTargetType.MEMBER,
-                record.getMember().getId(), "Reason recorded on the KYC record");
-    }
-
-    private static boolean sameText(String entered, String read) {
-        return entered != null && entered.trim().equalsIgnoreCase(read.trim());
-    }
-
-    // Typed numbers are stored trimmed and upper-cased; spaces OCR may insert are ignored too.
-    private static boolean sameIdNumber(String entered, String read) {
-        return entered.replaceAll("\\s", "").equalsIgnoreCase(read.replaceAll("\\s", ""));
-    }
-
-    // Only the provider's ISO-normalised date is trusted (see ExtractedValue); anything else is null.
-    private static LocalDate isoDate(String normalized) {
-        if (normalized == null || normalized.length() < 10) {
-            return null;
-        }
-        try {
-            return LocalDate.parse(normalized.substring(0, 10));
-        } catch (DateTimeParseException e) {
-            return null;
-        }
-    }
-
-    public String extractKeyFromUrl(String url) {
-        return url.substring(url.indexOf("kyc/"));
-    }
-
-    // Stored trimmed and upper-cased so the uniqueness check and the comparison with OCR don't
-    // depend on how staff typed it. Per-card-type formats are checked by IdNumberRules.
+    // Stored trimmed and upper-cased so the uniqueness check doesn't depend on how staff typed it. Per-card-type formats are checked by IdNumberRules.
     static String normalizeIdNumber(String idNumber) {
         if (idNumber == null || idNumber.isBlank()) {
             throw new BadRequestException(ErrorCode.ID_NUMBER_REQUIRED, "ID number is required");

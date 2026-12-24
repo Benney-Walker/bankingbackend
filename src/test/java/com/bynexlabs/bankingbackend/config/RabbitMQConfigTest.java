@@ -14,7 +14,7 @@ class RabbitMQConfigTest {
     @Test
     void workQueuesDeadLetterToTheDeadLetterExchange() {
         for (Queue queue : new Queue[]{
-                config.defaultShareAccountQueue(), config.otherAccountCreationQueue(), config.kycVerificationQueue(),
+                config.defaultShareAccountQueue(), config.otherAccountCreationQueue(),
                 config.transactionSmsQueue()}) {
             assertThat(queue.isDurable()).isTrue();
             assertThat(queue.getArguments())
@@ -28,8 +28,6 @@ class RabbitMQConfigTest {
                 RabbitMQConfig.DEFAULT_SHARES_ACCOUNT_DEAD_LETTER_QUEUE_NAME, RabbitMQConfig.DEFAULT_SHARE_ACCOUNT_ROUTING_KEY);
         assertBinding(config.otherAccountCreationDeadLetterBinding(),
                 RabbitMQConfig.OTHER_ACCOUNT_CREATION_DEAD_LETTER_QUEUE_NAME, RabbitMQConfig.OTHER_ACCOUNT_CREATION_ROUTING_KEY);
-        assertBinding(config.kycVerificationDeadLetterBinding(),
-                RabbitMQConfig.KYC_VERIFICATION_DEAD_LETTER_QUEUE_NAME, RabbitMQConfig.KYC_VERIFICATION_ROUTING_KEY);
         assertBinding(config.transactionSmsDeadLetterBinding(),
                 RabbitMQConfig.TRANSACTION_SMS_DEAD_LETTER_QUEUE_NAME, RabbitMQConfig.TRANSACTION_SMS_ROUTING_KEY);
     }

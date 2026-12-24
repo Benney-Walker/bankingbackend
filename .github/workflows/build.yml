@@ -1,7 +1,7 @@
 # Compiles and runs every test on each push, so a branch is known to build before it's merged.
 # PostgreSQL and RabbitMQ run beside the job, so BankingbackendApplicationTests starts the whole
 # app: Flyway runs every migration, Hibernate validates the entities against the schema, and every
-# bean must wire up. The other settings are dummy values; nothing here talks to R2, AWS or Vynfy.
+# bean must wire up. The other settings are dummy values; nothing here talks to R2 or Vynfy.
 name: Build and test
 
 on:
@@ -55,8 +55,6 @@ jobs:
       CLOUD_FLARE_ACCESS_KEY: ci
       CLOUD_FLARE_SECRET_KEY: ci
       PUBLIC_URL: https://example.invalid
-      AWS_ACCESS_KEY: ci
-      AWS_SECRET_KEY: ci
       VYNFY_SMS_URL: https://example.invalid
       VYNFY_API_KEY: ci
       VYNFY_SENDER_ID: ci

@@ -36,7 +36,7 @@ class ProcessedMessageServiceTest {
 
     @Test
     void messageWithoutIdIsProcessedWithoutCheck() {
-        assertThat(service.markFirstDelivery(null, "kyc_verification_queue")).isTrue();
+        assertThat(service.markFirstDelivery(null, "other_account_creation_queue")).isTrue();
         verifyNoInteractions(processedMessageRepo);
     }
 }

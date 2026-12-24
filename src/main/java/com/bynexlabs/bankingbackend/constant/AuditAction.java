@@ -12,6 +12,7 @@ public enum AuditAction {
     MEMBER_CONTACT_UPDATED,
     KYC_SUBMITTED,
     KYC_RESUBMITTED,
+    // Kept for audit entries written before KYC became manual-only (2026-12-24); no longer used.
     KYC_AUTO_VERIFIED,
     KYC_SENT_TO_MANUAL_REVIEW,
     KYC_APPROVED,

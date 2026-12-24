@@ -27,8 +27,7 @@ public interface MemberKycRecordRepo extends JpaRepository<MemberKycRecord, UUID
     // Owner rule: an ID document number belongs to one member only.
     boolean existsByIdNumberAndMember_IdNot(String idNumber, UUID memberId);
 
-    // Locks the record while an automated result is written, so it can't race a manual approval
-    // or a duplicate delivery of the same verification message.
+    // Locks the record during a re-upload or a review, so two of them can't both go through.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from MemberKycRecord r where r.id = :id")
     Optional<MemberKycRecord> lockById(@Param("id") UUID id);

@@ -28,7 +28,8 @@ public class KycRecordResponse {
     private KycDocumentType documentType;
     private String idNumber;
     private KycStatus status;
-    // Why the record is in MANUAL_REVIEW (automated check) or REJECTED (administrator).
+    // Why the record was REJECTED (reviewer's reason); older records may hold the automated
+    // check's note on why it went to MANUAL_REVIEW.
     private String reason;
     private VerificationMethod verificationMethod;
     private String reviewedByStaffId;

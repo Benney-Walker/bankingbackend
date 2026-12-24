@@ -33,7 +33,7 @@ public class MemberAccountService {
 
     /**
      * Marks the KYC record verified and activates the member and their accounts. Runs inside the
-     * caller's transaction so all of it commits together. staff is null for automated approval.
+     * caller's transaction so all of it commits together. staff is the reviewer who approved it.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void activateMemberAccounts(Member member, MemberKycRecord kycRecord, VerificationMethod method, Staff staff) {

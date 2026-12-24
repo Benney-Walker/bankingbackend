@@ -3,7 +3,6 @@ package com.bynexlabs.bankingbackend.rabbitMQ;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.MemberSmsEvent;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.StaffSmsEvent;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.TransactionSmsEvent;
-import com.bynexlabs.bankingbackend.DTO.rabbitMQ.KycVerificationEvent;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.OtherAccountCreationEvent;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.SharesAccountEvent;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
@@ -37,11 +36,6 @@ public class RabbitMQConsumer {
             @Header(name = AmqpHeaders.MESSAGE_ID, required = false) String messageId
     ) {
         asyncService.createOtherAccount(otherEvent, messageId);
-    }
-
-    @RabbitListener(queues = RabbitMQConfig.KYC_VERIFICATION_QUEUE_NAME)
-    public void consumeKycVerificationEvent(KycVerificationEvent kycEvent) {
-        asyncService.processKycVerification(kycEvent);
     }
 
     @RabbitListener(queues = RabbitMQConfig.TRANSACTION_SMS_QUEUE_NAME)

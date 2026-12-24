@@ -61,7 +61,7 @@ public class AuditLogService {
         save(actorStaffId, action, targetType, targetId, details);
     }
 
-    /** An automated action with no staff member behind it (e.g. automated KYC verification). */
+    /** An automated action with no staff member behind it (e.g. a scheduled job). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordSystem(AuditAction action, AuditTargetType targetType, Object targetId, String details) {
         save(null, action, targetType, targetId, details);

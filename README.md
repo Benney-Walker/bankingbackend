@@ -6,9 +6,9 @@ Spring Boot API for a single credit union. It serves the staff desktop applicati
 
 - Java 17, Spring Boot 4.1.2 (Web MVC, Security, Data JPA, AMQP, Validation)
 - PostgreSQL with Flyway migrations (`spring.jpa.hibernate.ddl-auto=validate`)
-- RabbitMQ for internal asynchronous work (account creation, KYC verification). All messages (account creation and KYC verification) go through a transactional outbox (`outbox_events`), so they're never lost if RabbitMQ is down
+- RabbitMQ for internal asynchronous work (account creation and SMS). All messages go through a transactional outbox (`outbox_events`), so they're never lost if RabbitMQ is down
 - Cloudflare R2 (S3-compatible, private bucket `kyc-documents`) for KYC documents
-- AWS Textract for KYC OCR (provider not final). The KYC flow only talks to `OcrInterface` (`interfaces` package); `TextractOcrService` is the current implementation, so switching providers means adding one class
+- No OCR: every KYC document is reviewed by a person (owner, 2026-12-24; AWS Textract removed)
 - Vynfy for SMS (staff password-reset codes, new-staff welcome SMS, member transaction SMS). Vynfy only accepts international numbers, so stored local numbers (`0241234567`) are sent as `+233241234567`
 - JWT (JJWT) for staff authentication
 - JasperReports 7 for account statement PDFs (template `src/main/resources/reports/account-statement.jrxml`, DejaVu fonts embedded)
@@ -19,7 +19,6 @@ Spring Boot API for a single credit union. It serves the staff desktop applicati
 - A PostgreSQL database
 - A RabbitMQ broker
 - Cloudflare R2 credentials with access to the `kyc-documents` bucket
-- AWS credentials with Textract access (only needed for automated KYC)
 
 ## Configuration
 
@@ -31,7 +30,6 @@ Settings live in `src/main/resources/application.properties` as environment-vari
 | JWT | `JWT_SECRET`, `JWT_ACCESS_EXPIRATION` (default 600000, 10 minutes), `JWT_REFRESH_EXPIRATION` (default 86400000, 24 hours), in milliseconds; the same for all staff (owner decision 2026-11-23) |
 | RabbitMQ | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD` |
 | Cloudflare R2 | `CLOUD_FLARE_ID`, `CLOUD_FLARE_ACCESS_KEY`, `CLOUD_FLARE_SECRET_KEY` |
-| AWS Textract | `AWS_ACCESS_KEY`, `AWS_SECRET_KEY` (region is `us-east-1`) |
 | Vynfy SMS | `VYNFY_SMS_URL`, `VYNFY_API_KEY`, `VYNFY_SENDER_ID` |
 | Outbox | `OUTBOX_RETRY_INTERVAL_MS` (optional, default `5000`): how often unsent RabbitMQ messages are retried |
 | Audit log | `AUDIT_RETENTION_CRON` (optional, default `0 15 4 * * *`, Africa/Accra): when entries older than 7 years are deleted |
@@ -147,7 +145,7 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | GET | `/api/v1/members?status=&branchId=&page=0&size=20` | Member list, newest first (owner decisions 2026-11-23). Managers: every branch, or one with `branchId`. Agents: their own branch only (another `branchId` → 403). Optional `status` (`PENDING`, `ACTIVE`…). Same rows as search, phone included; page size at most 100 |
 | GET | `/api/v1/members/{memberId}` | Member details, `registeredByStaffId` and `accounts` (`accountNumber`, `accountType`, `status`; no balances) |
 | POST | `/api/v1/members` | Register a member (status `PENDING`) and queue creation of a shares account plus the selected `SAVINGS` or `CURRENT` account, both inactive with zero balance. Returns 201 with the member profile; `accounts` is empty until the queue has opened them |
-| POST | `/api/v1/members/{memberId}/kyc-document` | Multipart: `documentType` (`ECOWAS_CARD`, `VOTER_CARD`), `idNumber` (unique; Ghana Card format `GHA-123456789-0`), `file` (**JPEG or PNG, at most 5 MB**). Creates a `PENDING` KYC record and queues automated verification. One KYC record per member; after a manual rejection only the staff member who registered the member may upload a replacement |
+| POST | `/api/v1/members/{memberId}/kyc-document` | Multipart: `documentType` (`ECOWAS_CARD`, `VOTER_CARD`), `idNumber` (unique; Ghana Card format `GHA-123456789-0`), `file` (**JPEG or PNG, at most 5 MB**). Creates the KYC record in `MANUAL_REVIEW` for staff to approve or reject (no automated check since 2026-12-24). One KYC record per member; after a manual rejection only the staff member who registered the member may upload a replacement |
 | GET | `/api/v1/members/{memberId}/kyc-document` | The document image, streamed from the private bucket (`Cache-Control: no-store`); each view is logged |
 | PUT | `/api/v1/members/{memberId}` | Body `{ "phoneNumber", "residentialAddress", "occupation" }`, the only member fields that can change after registration. Managers still update directly |
 | GET | `/api/v1/member-update-requests?status=PENDING&page=0&size=20` | Proposed member updates by status, newest first, with the member's current and proposed values |
@@ -264,11 +262,11 @@ Collectors are staff accounts (owner decision 2026-11-14): a row in `staffs` wit
 
 ## RabbitMQ messaging
 
-- Exchange `cash_client_ecosystem` with the queues `default_share_account_queue`, `other_account_creation_queue`, `kyc_verification_queue`, `transaction_sms_queue` (member SMS after each transaction), `staff_sms_queue` (new-staff welcome SMS) and `member_sms_queue` (member notices such as an approved details change); new queues are simply created on start-up.
-- **Retries and dead letters:** a message whose listener throws gets 3 retries (1 s, 2 s, 4 s). After that it's rejected and moved to its dead-letter queue (`default_share_account_dead_letter_queue`, `other_account_creation_dead_letter_queue`, `kyc_verification_dead_letter_queue`, `transaction_sms_dead_letter_queue`, `staff_sms_dead_letter_queue` or `member_sms_dead_letter_queue`) through the exchange `cash_client_ecosystem_dead_letter`, keeping its original routing key. Failed messages never loop forever. Inspect dead-letter queues in the RabbitMQ management UI.
-- **Duplicates:** messages come from the outbox and carry its ID as the AMQP message ID. The account-creation consumers record that ID in `processed_messages` in the same transaction as the account, and skip a message they've already handled. The KYC consumer only acts on `PENDING` records, so a repeat is a no-op. The SMS consumer can't put an SMS in a database transaction, so it checks `processed_messages`, sends, then records the ID; a crash in between can send one SMS twice.
+- Exchange `cash_client_ecosystem` with the queues `default_share_account_queue`, `other_account_creation_queue`, `transaction_sms_queue` (member SMS after each transaction), `staff_sms_queue` (new-staff welcome SMS) and `member_sms_queue` (member notices such as an approved details change); new queues are simply created on start-up.
+- **Retries and dead letters:** a message whose listener throws gets 3 retries (1 s, 2 s, 4 s). After that it's rejected and moved to its dead-letter queue (`default_share_account_dead_letter_queue`, `other_account_creation_dead_letter_queue`, `transaction_sms_dead_letter_queue`, `staff_sms_dead_letter_queue` or `member_sms_dead_letter_queue`) through the exchange `cash_client_ecosystem_dead_letter`, keeping its original routing key. Failed messages never loop forever. Inspect dead-letter queues in the RabbitMQ management UI.
+- **Duplicates:** messages come from the outbox and carry its ID as the AMQP message ID. The account-creation consumers record that ID in `processed_messages` in the same transaction as the account, and skip a message they've already handled. The SMS consumer can't put an SMS in a database transaction, so it checks `processed_messages`, sends, then records the ID; a crash in between can send one SMS twice.
 
-- **Automated KYC flow:** upload → `PENDING` record and an outbox message → the consumer reads the record (short transaction) → downloads the document from R2 and runs OCR (no transaction open) → writes the result with the record locked (short transaction). Storage or OCR failures send the record to `MANUAL_REVIEW`; a result for a record that was approved manually in the meantime is ignored.
+- **KYC is reviewed by staff only (owner, 2026-12-24):** an upload saves the document to R2 and the record in `MANUAL_REVIEW`; nothing is queued. The `kyc_verification_queue` and its dead-letter queue are no longer declared: after deploying, they can be deleted from the RabbitMQ management UI (any message left in them is no longer needed).
 
 > **One-time step when upgrading from a version before 2.2:** the three work queues now carry a dead-letter argument, and RabbitMQ refuses to redeclare an existing queue with different arguments. Once they're empty, delete `default_share_account_queue`, `other_account_creation_queue` and `kyc_verification_queue` in the RabbitMQ management UI (or `rabbitmqctl delete_queue <name>`) before starting the new version, which recreates them. Messages waiting in the outbox aren't affected.
 
@@ -444,7 +442,7 @@ Business actions are recorded in the `audit_log` table (V22), in the same databa
 | `STAFF_PASSWORD_RESET` | A staff member completed a password reset (actor is that staff member) |
 | `MEMBER_REGISTERED`, `MEMBER_CONTACT_UPDATED` | Member registration; contact update (changed field names only) |
 | `KYC_SUBMITTED`, `KYC_RESUBMITTED` | Document upload; replacement after a rejection. The ID number isn't repeated |
-| `KYC_AUTO_VERIFIED`, `KYC_SENT_TO_MANUAL_REVIEW` | Automated check outcome (no actor). The manual-review reason stays on the KYC record because it quotes personal details |
+| `KYC_AUTO_VERIFIED`, `KYC_SENT_TO_MANUAL_REVIEW` | Outcomes of the automated check, in entries written before 2026-12-24; no longer written |
 | `KYC_APPROVED`, `KYC_REJECTED` | Manual review by an manager; rejections include the reason |
 | `KYC_DOCUMENT_VIEWED` | A staff member opened a member's ID document |
 | `FINANCIAL_SETTINGS_UPDATED` | An manager changed the financial settings (target `SETTINGS`, old and new values) |
@@ -505,6 +503,7 @@ Migrations are in `src/main/resources/db/migration` and are never edited once ap
 | V49 | Renames `ADMINISTRATOR` rows in `staff_roles` to `MANAGER`, the role's new name |
 | V50 | `staffs.gender` (optional, `MALE` or `FEMALE`): the first manager's gender sent to the provisioning setup |
 | V51 | `service_status` (one row, seeded `ACTIVE`) and `used_service_status_command` (command IDs until expiry): service status set by Bynex Labs |
+| V52 | KYC reviewed by staff only: records still `PENDING` (waiting for the removed automated check) move to `MANUAL_REVIEW`; unsent KYC verification messages are deleted from `outbox_events` |
 
 ## Status
 
@@ -516,7 +515,7 @@ Development follows the approved roadmap in the project docs, one increment at a
 | Staff creation | Implemented; answers 201 with the new staff record |
 | Member registration and async account creation | Implemented; member timestamps fixed in 0.1 |
 | KYC upload to R2 | Implemented; pending records can now be saved (V14) |
-| Automated KYC verification | Works end to end (3.1): R2 download and Textract OCR run outside database transactions; first name, last name, date of birth and ID number must all be read with ≥ 85% confidence and all match (3.6) for automatic activation; anything missing, unclear or different goes to `MANUAL_REVIEW` with a reason listing each problem. Dates are compared only through the OCR provider's ISO-normalised value, never guessed from printed text. OCR confirms the text matches; it doesn't prove the document is genuine |
+| Automated KYC verification | Removed 2026-12-24 (owner, to save cost): every upload goes to `MANUAL_REVIEW` for staff to review. AWS Textract's identity reader only supports US documents, so it couldn't read Ghana Cards anyway |
 | Manual KYC approval and rejection | Implemented (MANAGER only) |
 | Financial settings | Stored and editable through the service (V31, V32), mock values; no endpoint yet |
 | Transactions | Deposits (with first-deposit share split), share purchases, withdrawals (fee on top, minimum balance, daily limit) and transfers at the office, with balance and history reads |

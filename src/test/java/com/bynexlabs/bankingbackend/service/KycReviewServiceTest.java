@@ -61,9 +61,6 @@ class KycReviewServiceTest {
     private StorageService storageService;
 
     @Mock
-    private OutboxService outboxService;
-
-    @Mock
     private MemberAccountService memberAccountService;
 
     private KycService kycService;
@@ -72,7 +69,7 @@ class KycReviewServiceTest {
 
     @BeforeEach
     void setUp() {
-        kycService = new KycService(memberRepository, kycRepository, storageService, outboxService, memberAccountService, auditLogService);
+        kycService = new KycService(memberRepository, kycRepository, storageService, memberAccountService, auditLogService);
     }
 
     private MemberKycRecord record(String registeredByStaffId, String documentKey) {

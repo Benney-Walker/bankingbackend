@@ -1,10 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
-import com.bynexlabs.bankingbackend.DTO.ocr.ExtractedIdDocument;
-import com.bynexlabs.bankingbackend.DTO.ocr.ExtractedValue;
-import com.bynexlabs.bankingbackend.DTO.ocr.IdDocumentField;
-import com.bynexlabs.bankingbackend.DTO.rabbitMQ.KycVerificationEvent;
 import com.bynexlabs.bankingbackend.Repository.MemberKycRecordRepo;
 import com.bynexlabs.bankingbackend.Repository.MemberRepository;
 import com.bynexlabs.bankingbackend.Utility.KycImageType;
@@ -13,7 +9,6 @@ import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
-import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.KycDocumentType;
 import com.bynexlabs.bankingbackend.constant.KycStatus;
@@ -33,8 +28,6 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -66,9 +59,6 @@ class KycServiceTest {
     private StorageService storageService;
 
     @Mock
-    private OutboxService outboxService;
-
-    @Mock
     private MemberAccountService memberAccountService;
 
     private KycService kycService;
@@ -89,7 +79,7 @@ class KycServiceTest {
     @BeforeEach
     void setUp() {
         kycService = new KycService(memberRepository, kycRepository, storageService,
-                outboxService, memberAccountService, auditLogService);
+                memberAccountService, auditLogService);
         // Stand-in for the request transaction, so after-commit callbacks can be registered.
         TransactionSynchronizationManager.initSynchronization();
     }
@@ -123,30 +113,6 @@ class KycServiceTest {
         return record;
     }
 
-    /** OCR result matching the test member, with each field overridable. */
-    private static Map<IdDocumentField, ExtractedValue> matchingOcr() {
-        Map<IdDocumentField, ExtractedValue> fields = new HashMap<>();
-        fields.put(IdDocumentField.FIRST_NAME, new ExtractedValue("AMA", 97f));
-        fields.put(IdDocumentField.LAST_NAME, new ExtractedValue("MENSAH", 97f));
-        fields.put(IdDocumentField.DATE_OF_BIRTH, new ExtractedValue("14/05/1990", "1990-05-14T00:00:00", 96f));
-        fields.put(IdDocumentField.DOCUMENT_NUMBER, new ExtractedValue("GHA-123456789-0", 95f));
-        return fields;
-    }
-
-    private static ExtractedIdDocument ocr(Map<IdDocumentField, ExtractedValue> fields) {
-        return new ExtractedIdDocument(fields);
-    }
-
-    private static ExtractedIdDocument ocrWith(IdDocumentField field, ExtractedValue value) {
-        Map<IdDocumentField, ExtractedValue> fields = matchingOcr();
-        if (value == null) {
-            fields.remove(field);
-        } else {
-            fields.put(field, value);
-        }
-        return ocr(fields);
-    }
-
     private void givenSaveAndFlushAssignsId() {
         when(kycRepository.saveAndFlush(any(MemberKycRecord.class))).thenAnswer(invocation -> {
             MemberKycRecord saved = invocation.getArgument(0);
@@ -162,7 +128,7 @@ class KycServiceTest {
         assertThatThrownBy(() -> kycService.submitKyc(memberId, "GHANA_CARD", ID_NUMBER, file, registrar))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("ECOWAS_CARD");
-        verifyNoInteractions(storageService, kycRepository, outboxService);
+        verifyNoInteractions(storageService, kycRepository);
     }
 
     @Test
@@ -181,11 +147,11 @@ class KycServiceTest {
 
         assertThatThrownBy(() -> kycService.submitKyc(memberId, "voter_card", ID_NUMBER, file, registrar))
                 .isInstanceOf(ResourceNotFoundException.class);
-        verifyNoInteractions(storageService, outboxService);
+        verifyNoInteractions(storageService);
     }
 
     @Test
-    void firstSubmissionStoresAPendingRecordAndQueuesVerificationThroughTheOutbox() throws Exception {
+    void firstSubmissionGoesStraightToManualReview() throws Exception {
         when(memberRepository.findById(memberId)).thenReturn(Optional.of(member(registrar)));
         when(storageService.uploadKycDocument(file, memberId, KycImageType.JPEG))
                 .thenReturn("kyc/" + memberId + "/x.jpg");
@@ -195,13 +161,12 @@ class KycServiceTest {
 
         ArgumentCaptor<MemberKycRecord> saved = ArgumentCaptor.forClass(MemberKycRecord.class);
         verify(kycRepository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().getStatus()).isEqualTo(KycStatus.PENDING);
+        // No automated check any more (owner, 2026-12-24): a person reviews every document.
+        assertThat(saved.getValue().getStatus()).isEqualTo(KycStatus.MANUAL_REVIEW);
         assertThat(saved.getValue().getDocumentType()).isEqualTo(KycDocumentType.VOTER_CARD);
         assertThat(saved.getValue().getDocumentUrl()).isEqualTo("kyc/" + memberId + "/x.jpg");
         assertThat(saved.getValue().getVerifiedAt()).isNull();
         assertThat(saved.getValue().getIdNumber()).isEqualTo(ID_NUMBER);
-        verify(outboxService).enqueue(RabbitMQConfig.EXCHANGE_NAME, RabbitMQConfig.KYC_VERIFICATION_ROUTING_KEY,
-                KycVerificationEvent.builder().kycRecordId(recordId).build());
         assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
         verify(auditLogService).recordAs("900106", AuditAction.KYC_SUBMITTED, AuditTargetType.MEMBER, memberId,
                 "Document type VOTER_CARD");
@@ -216,7 +181,6 @@ class KycServiceTest {
 
         assertThatThrownBy(() -> kycService.submitKyc(memberId, "VOTER_CARD", ID_NUMBER, file, registrar))
                 .isInstanceOf(ConflictException.class);
-        verifyNoInteractions(outboxService);
     }
 
     @Test
@@ -248,7 +212,7 @@ class KycServiceTest {
         assertThatThrownBy(() -> kycService.submitKyc(memberId, "ECOWAS_CARD", "gha-123456789-0", file, registrar))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("This ID number is already registered to another member");
-        verifyNoInteractions(storageService, outboxService);
+        verifyNoInteractions(storageService);
     }
 
     // --- re-upload rules (D8) ---
@@ -261,7 +225,7 @@ class KycServiceTest {
         assertThatThrownBy(() -> kycService.submitKyc(memberId, "VOTER_CARD", ID_NUMBER, file, registrar))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("A KYC document has already been submitted for this member");
-        verifyNoInteractions(storageService, outboxService);
+        verifyNoInteractions(storageService);
     }
 
     @Test
@@ -271,7 +235,7 @@ class KycServiceTest {
 
         assertThatThrownBy(() -> kycService.submitKyc(memberId, "VOTER_CARD", ID_NUMBER, file, otherAgent))
                 .isInstanceOf(ForbiddenException.class);
-        verifyNoInteractions(storageService, outboxService);
+        verifyNoInteractions(storageService);
     }
 
     @Test
@@ -301,133 +265,20 @@ class KycServiceTest {
         KycRecordResponse response = kycService.submitKyc(memberId, "ECOWAS_CARD", ID_NUMBER, file, registrar);
 
         // The answer is the KYC record, waiting for review again.
-        assertThat(response.getStatus()).isEqualTo(KycStatus.PENDING);
+        assertThat(response.getStatus()).isEqualTo(KycStatus.MANUAL_REVIEW);
         assertThat(response.getReason()).isNull();
 
-        assertThat(rejected.getStatus()).isEqualTo(KycStatus.PENDING);
+        assertThat(rejected.getStatus()).isEqualTo(KycStatus.MANUAL_REVIEW);
         assertThat(rejected.getIdNumber()).isEqualTo(ID_NUMBER);
         assertThat(rejected.getDocumentUrl()).isEqualTo("kyc/" + memberId + "/new.jpg");
         assertThat(rejected.getDocumentType()).isEqualTo(KycDocumentType.ECOWAS_CARD);
         assertThat(rejected.getRejectionReason()).isNull();
         assertThat(rejected.getStaff()).isNull();
-        verify(outboxService).enqueue(RabbitMQConfig.EXCHANGE_NAME, RabbitMQConfig.KYC_VERIFICATION_ROUTING_KEY,
-                KycVerificationEvent.builder().kycRecordId(recordId).build());
 
         // The old file goes only after commit.
         verify(storageService, never()).deleteKycDocument(anyString());
         TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
         verify(storageService).deleteKycDocument("kyc/" + memberId + "/old.jpg");
-    }
-
-    // --- automated verification steps ---
-
-    @Test
-    void onlyPendingRecordsStartAutomatedVerification() {
-        when(kycRepository.findById(recordId)).thenReturn(Optional.of(record(KycStatus.VERIFIED)));
-
-        assertThat(kycService.startAutomatedVerification(recordId)).isEmpty();
-    }
-
-    @Test
-    void pendingRecordGivesTheDocumentKey() {
-        when(kycRepository.findById(recordId)).thenReturn(Optional.of(record(KycStatus.PENDING)));
-
-        assertThat(kycService.startAutomatedVerification(recordId))
-                .contains("kyc/" + memberId + "/old.jpg");
-    }
-
-    @Test
-    void missingRecordThrowsSoTheMessageIsRetriedAndDeadLettered() {
-        when(kycRepository.findById(recordId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> kycService.startAutomatedVerification(recordId))
-                .isInstanceOf(IllegalStateException.class);
-    }
-
-    // D11: all four fields read with 85%+ confidence and all match -> automatic approval.
-    @Test
-    void allFourFieldsMatchingActivateAutomatically() {
-        MemberKycRecord record = record(KycStatus.PENDING);
-        when(kycRepository.lockById(recordId)).thenReturn(Optional.of(record));
-
-        kycService.completeAutomatedVerification(recordId, ocr(matchingOcr()));
-
-        verify(memberAccountService).activateMemberAccounts(record.getMember(), record, VerificationMethod.AUTOMATED, null);
-        verify(auditLogService).recordSystem(AuditAction.KYC_AUTO_VERIFIED, AuditTargetType.MEMBER,
-                record.getMember().getId(), "Member and accounts activated");
-    }
-
-    @Test
-    void ocrSpacesInIdNumberAreIgnored() {
-        MemberKycRecord record = record(KycStatus.PENDING);
-        when(kycRepository.lockById(recordId)).thenReturn(Optional.of(record));
-
-        kycService.completeAutomatedVerification(recordId,
-                ocrWith(IdDocumentField.DOCUMENT_NUMBER, new ExtractedValue("GHA- 123456789 -0", 95f)));
-
-        verify(memberAccountService).activateMemberAccounts(record.getMember(), record, VerificationMethod.AUTOMATED, null);
-    }
-
-    private void assertManualReview(ExtractedIdDocument extracted, String reasonContains) {
-        MemberKycRecord record = record(KycStatus.PENDING);
-        when(kycRepository.lockById(recordId)).thenReturn(Optional.of(record));
-
-        kycService.completeAutomatedVerification(recordId, extracted);
-
-        assertThat(record.getStatus()).isEqualTo(KycStatus.MANUAL_REVIEW);
-        assertThat(record.getRejectionReason()).contains(reasonContains);
-        verify(memberAccountService, never()).activateMemberAccounts(any(), any(), any(), any());
-        // The reason quotes personal details, so the audit entry only points to the record.
-        verify(auditLogService).recordSystem(AuditAction.KYC_SENT_TO_MANUAL_REVIEW, AuditTargetType.MEMBER,
-                record.getMember().getId(), "Reason recorded on the KYC record");
-    }
-
-    @Test
-    void firstNameMismatchGoesToManualReview() {
-        assertManualReview(ocrWith(IdDocumentField.FIRST_NAME, new ExtractedValue("AKOSUA", 97f)), "first name");
-    }
-
-    @Test
-    void dateOfBirthMismatchGoesToManualReview() {
-        assertManualReview(ocrWith(IdDocumentField.DATE_OF_BIRTH,
-                new ExtractedValue("14/05/1991", "1991-05-14T00:00:00", 96f)), "date of birth (profile 1990-05-14, document 1991-05-14)");
-    }
-
-    // Printed dates like 05/06/1990 are ambiguous, so without the provider's ISO value nothing is guessed.
-    @Test
-    void dateOfBirthWithoutNormalisedValueGoesToManualReview() {
-        assertManualReview(ocrWith(IdDocumentField.DATE_OF_BIRTH, new ExtractedValue("14/05/1990", 96f)),
-                "could not be read as a date");
-    }
-
-    @Test
-    void idNumberMismatchGoesToManualReview() {
-        assertManualReview(ocrWith(IdDocumentField.DOCUMENT_NUMBER, new ExtractedValue("GHA-987654321-0", 95f)),
-                "ID number");
-    }
-
-    @Test
-    void lowConfidenceOnAnyFieldGoesToManualReview() {
-        assertManualReview(ocrWith(IdDocumentField.DOCUMENT_NUMBER, new ExtractedValue("GHA-123456789-0", 84.9f)),
-                "could not read with enough confidence: ID number");
-    }
-
-    @Test
-    void missingFieldGoesToManualReview() {
-        assertManualReview(ocrWith(IdDocumentField.DATE_OF_BIRTH, null), "date of birth");
-    }
-
-    @Test
-    void resultIsIgnoredIfRecordWasReviewedMeanwhile() {
-        MemberKycRecord record = record(KycStatus.REJECTED);
-        when(kycRepository.lockById(recordId)).thenReturn(Optional.of(record));
-
-        kycService.completeAutomatedVerification(recordId, ocr(matchingOcr()));
-        kycService.sendToManualReview(recordId, "OCR failed");
-
-        assertThat(record.getStatus()).isEqualTo(KycStatus.REJECTED);
-        verify(kycRepository, never()).save(any());
-        verifyNoInteractions(memberAccountService);
     }
 
     // --- manual review (ADMINISTRATOR only, enforced on the controller) ---

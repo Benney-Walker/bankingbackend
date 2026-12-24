@@ -144,11 +144,6 @@
             <artifactId>s3</artifactId>
             <version>2.25.11</version>
         </dependency>
-        <dependency>
-            <groupId>software.amazon.awssdk</groupId>
-            <artifactId>textract</artifactId>
-            <version>2.25.11</version>
-        </dependency>
         <!-- JasperReports 7: core, PDF export, DejaVu fonts (embedded in the PDF, so the server
              needs no system fonts) and the JDT compiler (compiles the JRXML on a plain JRE). -->
         <dependency>

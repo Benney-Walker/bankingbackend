@@ -112,6 +112,13 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | everything else under `/api/v1/**` | MANAGER, AGENT |
 | anything else | any logged-in staff member |
 
+**Create and change answers (owner decisions 2026-12-24):**
+
+- Creating something answers **201** with the created record and a `Location` header holding the path that reads it back (a path such as `/api/v1/staff/900105`, no host). This covers branches, staff, members, KYC uploads (Location: the document image; a re-upload after a rejection is also 201), member update requests, loan products, loan applications, deposits, share purchases, withdrawals, transfers, collector payments and day submissions.
+- **Resending** a request already recorded (the same `idempotencyKey` for a transaction or collector payment, or Submit while the day is already waiting) answers **200** with the record from the first time and no `Location`.
+- A change (update, status change, unlock, device release, KYC review) answers **200** with the changed record.
+- Unchanged: sign-in, token refresh and the password reset steps (200), logout (204), the location batch (200), provisioning setup (201, its own contract).
+
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/api/v1/auth/staff/login` | Desktop login with `staffId` and `password`; returns `staffName`, `roles`, `authToken`, `refreshToken`. Collector accounts → 403 |
@@ -125,11 +132,12 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | PUT | `/api/v1/auth/password` | Body `{ "newPassword", "resetToken" }`. Password 8–72 characters, can't be the current one (409). Invalid reset token → 401 |
 | POST | `/api/v1/staff` | ADMINISTRATOR only. Create a staff member or collector in a branch (`branchId`); roles `ADMINISTRATOR`, `AGENT`, `COLLECTOR`. `COLLECTOR` can't be combined with another role (400); a branch can have only one active agent (409). **No password** (owner decision 2026-11-15): the backend sets a random one nobody sees, and the new staff member is texted their staff ID; they set their own password through password reset before signing in. See "Adding staff" |
 | GET | `/api/v1/branches` | ADMINISTRATOR and AGENT. Every branch as `[{ "id", "name" }]` (owner decision 2026-11-16), by name, for add-staff and member registration |
-| POST | `/api/v1/branches` | ADMINISTRATOR. Body `{ "name", "location" }` (each at most 255 characters, trimmed). Returns 201 `{ "id", "name" }`. A name already used, in any case → 409. Audited (`BRANCH_CREATED`). Owner decision 2026-12-04 |
+| POST | `/api/v1/branches` | ADMINISTRATOR. Body `{ "name", "location" }` (each at most 255 characters, trimmed). Returns 201 `{ "id", "name" }` with `Location`. A name already used, in any case → 409. Audited (`BRANCH_CREATED`). Owner decision 2026-12-04 |
 | POST | `/api/v1/provisioning/setup` | The company backend only, with `X-Provisioning-Key` and `X-Job-Key`. Sets up the first manager and main branch once. See "First administrator" |
+| GET | `/api/v1/branches/{branchId}` | ADMINISTRATOR and AGENT. One branch `{ "id", "name" }`; unknown → 404 `BRANCH_NOT_FOUND` |
 | GET | `/api/v1/staff` | Staff list: an agent sees their own branch's staff, an administrator everyone. Not paginated yet |
 | GET | `/api/v1/staff/me` | The signed-in staff member's own profile, same fields as staff details including `branchId` and `branchName`. ADMINISTRATOR and AGENT; collectors → 403 |
-| DELETE | `/api/v1/collectors/{staffId}/device` | Releases a collector's registered phone and signs them out everywhere; their next sign-in registers the new phone. Agents: own branch's collectors (403 otherwise); administrators all. No phone registered → 409. Returns 204 |
+| DELETE | `/api/v1/collectors/{staffId}/device` | Releases a collector's registered phone and signs them out everywhere; their next sign-in registers the new phone. Agents: own branch's collectors (403 otherwise); administrators all. No phone registered → 409. Returns 200 with the collector's staff record (no `deviceRegisteredAt`) |
 | GET | `/api/v1/staff/{staffId}` | One staff member (404 if unknown) |
 | PUT | `/api/v1/staff/{staffId}` | Replace profile fields: `firstName`, `middleName` (optional), `lastName`, `dateOfBirth` (yyyy-MM-dd), `phoneNumber`, `email`, `residentialAddress` |
 | PUT | `/api/v1/staff/{staffId}/roles` | Body `{ "roles": ["AGENT", …] }`, the complete new role set; takes effect on the staff member's next request |
@@ -137,11 +145,12 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | GET | `/api/v1/members/search?query=&page=0&size=20` | Search members of **every branch** by part of a name, part of a phone number, or an exact account number (owner decisions 2026-11-23). Each row: `memberId`, names, `branchId`, `branchName`, `membershipStatus`, `accounts` (number, type, status; no balances) and `phoneNumber`, which is null for an agent looking at another branch's member. A query is required (400); page size at most 100; sorted by last name |
 | GET | `/api/v1/members?status=&branchId=&page=0&size=20` | Member list, newest first (owner decisions 2026-11-23). Administrators: every branch, or one with `branchId`. Agents: their own branch only (another `branchId` → 403). Optional `status` (`PENDING`, `ACTIVE`…). Same rows as search, phone included; page size at most 100 |
 | GET | `/api/v1/members/{memberId}` | Member details, `registeredByStaffId` and `accounts` (`accountNumber`, `accountType`, `status`; no balances) |
-| POST | `/api/v1/members` | Register a member (status `PENDING`) and queue creation of a shares account plus the selected `SAVINGS` or `CURRENT` account, both inactive with zero balance |
+| POST | `/api/v1/members` | Register a member (status `PENDING`) and queue creation of a shares account plus the selected `SAVINGS` or `CURRENT` account, both inactive with zero balance. Returns 201 with the member profile; `accounts` is empty until the queue has opened them |
 | POST | `/api/v1/members/{memberId}/kyc-document` | Multipart: `documentType` (`ECOWAS_CARD`, `VOTER_CARD`), `idNumber` (unique; Ghana Card format `GHA-123456789-0`), `file` (**JPEG or PNG, at most 5 MB**). Creates a `PENDING` KYC record and queues automated verification. One KYC record per member; after a manual rejection only the staff member who registered the member may upload a replacement |
 | GET | `/api/v1/members/{memberId}/kyc-document` | The document image, streamed from the private bucket (`Cache-Control: no-store`); each view is logged |
 | PUT | `/api/v1/members/{memberId}` | Body `{ "phoneNumber", "residentialAddress", "occupation" }`, the only member fields that can change after registration. Administrators still update directly |
 | GET | `/api/v1/member-update-requests?status=PENDING&page=0&size=20` | Proposed member updates by status, newest first, with the member's current and proposed values |
+| GET | `/api/v1/member-update-requests/{requestId}` | Manager. One proposal with its outcome; unknown → 404 `UPDATE_REQUEST_NOT_FOUND` |
 | PATCH | `/api/v1/member-update-requests/{requestId}/status` | `{ "status": "APPROVED" }` applies the change (same checks as the direct update) and texts the member; managers may review their own proposal (owner, 2026-11-24). `{ "status": "REJECTED", "reason" }`: reason required (400 `REJECTION_REASON_REQUIRED`). Already reviewed → 409 |
 | POST | `/api/v1/members/{memberId}/update-requests` | ADMINISTRATOR or AGENT: propose new `phoneNumber`, `residentialAddress`, `occupation` for a member of any branch. Nothing changes until approved. No change → 400; phone of another member or a proposal already waiting for this member → 409 |
 | GET | `/api/v1/staff/me/member-update-requests?page=0&size=20` | The signed-in staff member's proposals with status and rejection reason |
@@ -152,10 +161,12 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | POST | `/api/v1/share-purchases` | Cash share purchase into the member's shares account |
 | POST | `/api/v1/withdrawals` | Cash withdrawal from a savings or current account; fee on top. Any member, at any branch's office: a member withdraws at the nearest branch |
 | POST | `/api/v1/transfers` | Transfer between two savings or current accounts, same member or two members |
+| GET | `/api/v1/transactions/{transactionId}` | One transaction, any branch (as for account history); unknown → 404 `TRANSACTION_NOT_FOUND` |
 | GET | `/api/v1/accounts/{accountNumber}` | Account balances, type, status and owner |
 | GET | `/api/v1/accounts/{accountNumber}/transactions?page=0&size=20` | The account's transactions, newest first, `size` 1–100. Includes transfers into it and first deposits that bought its shares |
 | GET | `/api/v1/accounts/{accountNumber}/statement?from=2026-11-01&to=2026-11-30` | Account statement as a PDF download (see "Account statements"). Administrators any member, agents their own branch (403 otherwise). `from` and `to` required, any range |
 | GET | `/api/v1/loan-products` | Loan products: agents see active ones, administrators all. See "Loans" |
+| GET | `/api/v1/loan-products/{productId}` | One product; agents only while it is active (otherwise 404 `LOAN_PRODUCT_NOT_FOUND`) |
 | POST | `/api/v1/loan-applications` | Admin or agent: apply for a member of any branch: `{ "memberId", "productId", "amount", "termMonths", "guarantorMemberIds": [], "purpose" }` |
 | GET | `/api/v1/loan-applications?status=&memberId=&page=0&size=20` | Applications, newest first |
 | GET | `/api/v1/loan-applications/{applicationId}` | One application with its guarantors (and `loanId` once approved) |
@@ -172,9 +183,11 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | GET | `/api/v1/collectors/me/members` | Collector: members in their branch with their savings and shares accounts (`memberName`, `accounts[]` of `accountNumber` and `accountType`); no other details, no balances |
 | POST | `/api/v1/collectors/me/payments` | Collector: body `{ "idempotencyKey", "type": "SAVINGS" or "SHARES", "accountNumber", "amount", "description", "createdAt", "updatedAt" }` (phone times, both required). Applied on arrival. See "Collector recording" |
 | GET | `/api/v1/collectors/me/payments?date=2026-11-14` | Collector: their payments for a day (default today) with counts and totals |
+| GET | `/api/v1/collectors/me/payments/{transactionId}` | Collector: one of their own payments; anyone else's → 404 `TRANSACTION_NOT_FOUND` |
 | POST | `/api/v1/collectors/me/locations` | Collector: location points `{ "points": [{ latitude, longitude, accuracyMeters, batteryPercent?, trigger: EVERY_5_MIN \| PAYMENT, paymentIdempotencyKey (PAYMENT only), recordedAt }] }`, up to 500 a call; re-sent points stored once. Returns `{ stored, duplicates }` |
 | GET | `/api/v1/collectors/{staffId}/locations?date=` | A collector's points for a day (default today) in time order, with each PAYMENT point's payment (type, amount, status, member name, account number). Agents: own branch's collectors (403 otherwise); administrators all |
 | POST | `/api/v1/collectors/me/submissions` | Collector: close the day and submit every payment not yet handed in. See "Daily submission" |
+| GET | `/api/v1/collectors/me/submissions/{submissionId}` | Collector: one of their own submissions with its payments; anyone else's → 404 `SUBMISSION_NOT_FOUND` |
 | GET | `/api/v1/collectors/me/submissions?page=0&size=20` | Collector: their submissions and outcomes, newest first |
 | GET | `/api/v1/collector-submissions?status=SUBMITTED&page=0&size=20` | Collector submissions by status (`SUBMITTED`, `APPROVED`). Agents: their branch's collectors only; administrators: every branch |
 | GET | `/api/v1/collector-submissions/{submissionId}` | One submission with the payments it covers (agents: own branch, 403 otherwise) |
@@ -287,7 +300,7 @@ Collectors take two kinds of payment in the field (owner decisions 2026-11-07 an
 ### One phone per collector (owner decisions 2026-11-23)
 
 - The app reads the phone's own device ID and sends it as `deviceId` at `collector-login` and `refresh-collector-token` (owner decision 2026-11-23, replacing an app install ID). The backend stores it as given and compares it exactly.
-- The first sign-in registers the phone. Signing in on another phone → 403 until the branch's agent or an administrator releases it (`POST /api/v1/collectors/{staffId}/device`), which also signs the collector out everywhere.
+- The first sign-in registers the phone. Signing in on another phone → 403 until the branch's agent or an administrator releases it (`DELETE /api/v1/collectors/{staffId}/device`), which also signs the collector out everywhere.
 - Each collector session is bound to its phone: its refresh token works only with the same `deviceId`.
 
 ### Location (owner decisions 2026-11-23)

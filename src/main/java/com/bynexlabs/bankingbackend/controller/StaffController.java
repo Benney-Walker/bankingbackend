@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.controller;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.location.LocationPointResponse;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
@@ -116,7 +117,8 @@ public class StaffController {
     }
 
     @PostMapping("/staff")
-    public ResponseEntity<?> addNewStaff(@Valid @RequestBody StaffDetails staffDetails) {
-        return staffService.addNewStaff(staffDetails);
+    public ResponseEntity<StaffResponse> addNewStaff(@Valid @RequestBody StaffDetails staffDetails) {
+        StaffResponse staff = staffService.addNewStaff(staffDetails);
+        return CreationResult.created(staff).toResponse("/api/v1/staff/{staffId}", staff.getStaffId());
     }
 }

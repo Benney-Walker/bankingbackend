@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
 import com.bynexlabs.bankingbackend.DTO.ocr.ExtractedIdDocument;
 import com.bynexlabs.bankingbackend.DTO.ocr.ExtractedValue;
 import com.bynexlabs.bankingbackend.DTO.ocr.IdDocumentField;
@@ -297,7 +298,11 @@ class KycServiceTest {
         givenSaveAndFlushAssignsId();
 
         rejected.setIdNumber("1234567890");
-        kycService.submitKyc(memberId, "ECOWAS_CARD", ID_NUMBER, file, registrar);
+        KycRecordResponse response = kycService.submitKyc(memberId, "ECOWAS_CARD", ID_NUMBER, file, registrar);
+
+        // The answer is the KYC record, waiting for review again.
+        assertThat(response.getStatus()).isEqualTo(KycStatus.PENDING);
+        assertThat(response.getReason()).isNull();
 
         assertThat(rejected.getStatus()).isEqualTo(KycStatus.PENDING);
         assertThat(rejected.getIdNumber()).isEqualTo(ID_NUMBER);

@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.controller;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationRequest;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationResponse;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationStatusRequest;
@@ -16,7 +17,7 @@ import com.bynexlabs.bankingbackend.service.LoanService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.web.PagedModel;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,7 +26,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -62,9 +62,9 @@ public class LoanController {
     }
 
     @PostMapping("/loan-products")
-    @ResponseStatus(HttpStatus.CREATED)
-    public LoanProductResponse createProduct(@Valid @RequestBody LoanProductRequest request) {
-        return productService.create(request, staffProvider.getStaffId());
+    public ResponseEntity<LoanProductResponse> createProduct(@Valid @RequestBody LoanProductRequest request) {
+        LoanProductResponse product = productService.create(request, staffProvider.getStaffId());
+        return CreationResult.created(product).toResponse("/api/v1/loan-products/{productId}", product.id());
     }
 
     /** Replaces a product's terms, including switching it off (active false). */
@@ -75,9 +75,10 @@ public class LoanController {
 
     /** Applies for a loan for a member; a manager then approves or rejects it. */
     @PostMapping("/loan-applications")
-    @ResponseStatus(HttpStatus.CREATED)
-    public LoanApplicationResponse apply(@Valid @RequestBody LoanApplicationRequest request) {
-        return applicationService.apply(request, staffProvider.getStaff());
+    public ResponseEntity<LoanApplicationResponse> apply(@Valid @RequestBody LoanApplicationRequest request) {
+        LoanApplicationResponse application = applicationService.apply(request, staffProvider.getStaff());
+        return CreationResult.created(application)
+                .toResponse("/api/v1/loan-applications/{applicationId}", application.id());
     }
 
     /** Applications, newest first: by member, or by status (all when neither is given). */

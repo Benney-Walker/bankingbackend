@@ -1,5 +1,7 @@
 package com.bynexlabs.bankingbackend.controller;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
+import com.bynexlabs.bankingbackend.DTO.member.KycRecordResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberDetails;
 import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberSummaryResponse;
@@ -72,9 +74,12 @@ public class MemberController {
      * administrator approves or rejects it. One waiting proposal per member (409).
      */
     @PostMapping("/members/{memberId}/update-requests")
-    public MemberUpdateProposalResponse proposeMemberUpdate(@PathVariable UUID memberId,
-                                                            @Valid @RequestBody MemberUpdateRequest request) {
-        return memberUpdateProposalService.propose(memberId, request, staffProvider.getStaff());
+    public ResponseEntity<MemberUpdateProposalResponse> proposeMemberUpdate(@PathVariable UUID memberId,
+                                                                            @Valid @RequestBody MemberUpdateRequest request) {
+        MemberUpdateProposalResponse proposal = memberUpdateProposalService.propose(memberId, request,
+                staffProvider.getStaff());
+        return CreationResult.created(proposal)
+                .toResponse("/api/v1/member-update-requests/{requestId}", proposal.requestId());
     }
 
     /** The signed-in staff member's own proposals and their outcome (rejection reason included). */
@@ -90,20 +95,23 @@ public class MemberController {
     }
 
     @PostMapping("/members")
-    public ResponseEntity<?> addNewMember(@Valid @RequestBody MemberDetails memberDetails) {
-        return memberService.registerNewMember(memberDetails, staffProvider.getStaff());
+    public ResponseEntity<MemberProfileResponse> addNewMember(@Valid @RequestBody MemberDetails memberDetails) {
+        MemberProfileResponse member = memberService.registerNewMember(memberDetails, staffProvider.getStaff());
+        return CreationResult.created(member).toResponse("/api/v1/members/{memberId}", member.getMemberId());
     }
 
     @PostMapping(
             value = "/members/{memberId}/kyc-document",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
-    public ResponseEntity<?> submitKyc(@PathVariable UUID memberId,
+    public ResponseEntity<KycRecordResponse> submitKyc(@PathVariable UUID memberId,
                                        @RequestParam("documentType") String documentType,
                                        @RequestParam("idNumber") String idNumber,
                                        @RequestParam("file") MultipartFile file) {
 
-        return kycService.submitKyc(memberId, documentType, idNumber, file, staffProvider.getStaff());
+        KycRecordResponse kyc = kycService.submitKyc(memberId, documentType, idNumber, file, staffProvider.getStaff());
+        // Owner decision 2026-12-24: Location is the document image, which agents can open too.
+        return CreationResult.created(kyc).toResponse("/api/v1/members/{memberId}/kyc-document", memberId);
     }
 
     @GetMapping("/members/{memberId}/kyc-document")

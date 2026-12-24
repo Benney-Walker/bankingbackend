@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.staff.StaffResponse;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.StaffSmsEvent;
 import java.time.Instant;
@@ -28,7 +29,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.time.LocalDate;
@@ -149,9 +149,11 @@ class StaffServiceTest {
         when(branchRepo.findById(branch.getId())).thenReturn(Optional.of(branch));
         when(branchRepo.lockById(branch.getId())).thenReturn(Optional.of(branch));
 
-        ResponseEntity<?> response = staffService.addNewStaff(newStaff(List.of("agent", "Manager")));
+        StaffResponse response = staffService.addNewStaff(newStaff(List.of("agent", "Manager")));
 
-        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        // The create answer is the new staff record, roles included.
+        assertThat(response.getStaffId()).isEqualTo("900100");
+        assertThat(response.getRoles()).containsExactly(Roles.AGENT, Roles.MANAGER);
 
         ArgumentCaptor<Staff> savedStaff = ArgumentCaptor.forClass(Staff.class);
         verify(staffRepo).save(savedStaff.capture());

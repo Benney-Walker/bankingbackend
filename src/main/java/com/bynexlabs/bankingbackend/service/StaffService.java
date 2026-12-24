@@ -30,7 +30,6 @@ import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.models.StaffRoles;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -281,7 +280,7 @@ public class StaffService {
     }
 
     @Transactional
-    public ResponseEntity<?> addNewStaff(StaffDetails staffDetails){
+    public StaffResponse addNewStaff(StaffDetails staffDetails){
         // Validate the input before touching the database or consuming a staff ID.
         LocalDate dob = parseDateOfBirth(staffDetails.getDateOfBirth());
         validatePhoneNumber(staffDetails.getPhoneNumber());
@@ -290,7 +289,7 @@ public class StaffService {
 
         Staff staff = saveNewStaff(staffDetails, dob, roles, null);
         auditLogService.record(AuditAction.STAFF_CREATED, AuditTargetType.STAFF, staff.getStaffId(), "Roles " + roles);
-        return ResponseEntity.ok().build();
+        return StaffResponse.from(staff);
     }
 
     /**
@@ -432,7 +431,11 @@ public class StaffService {
     }
 
     private void saveStaffRoles(Staff staff, List<Roles> roles) {
-        staffRolesRepo.saveAll(buildStaffRoles(staff, roles));
+        List<StaffRoles> staffRoles = buildStaffRoles(staff, roles);
+        staffRolesRepo.saveAll(staffRoles);
+        // The roles are saved from their own side, so the new staff record learns them here; the
+        // create answer shows them.
+        staff.setRoles(staffRoles);
     }
 
     private List<StaffRoles> buildStaffRoles(Staff staff, List<Roles> roles) {

@@ -1,11 +1,11 @@
 package com.bynexlabs.bankingbackend.controller;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.branch.BranchCreateRequest;
 import com.bynexlabs.bankingbackend.DTO.branch.BranchResponse;
 import com.bynexlabs.bankingbackend.service.BranchService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,6 +40,7 @@ public class BranchController {
 
     @PostMapping
     public ResponseEntity<BranchResponse> createBranch(@Valid @RequestBody BranchCreateRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(branchService.createBranch(request));
+        BranchResponse branch = branchService.createBranch(request);
+        return CreationResult.created(branch).toResponse("/api/v1/branches/{branchId}", branch.id());
     }
 }

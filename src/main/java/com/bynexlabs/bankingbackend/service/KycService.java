@@ -88,7 +88,7 @@ public class KycService {
      * file is deleted from R2 once the change has committed.
      */
     @Transactional
-    public ResponseEntity<?> submitKyc(UUID memberId, String documentType, String idNumber, MultipartFile file, Staff uploader) {
+    public KycRecordResponse submitKyc(UUID memberId, String documentType, String idNumber, MultipartFile file, Staff uploader) {
         if (uploader == null) {
             throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
                     "Staff account not found or inactive");
@@ -162,10 +162,7 @@ public class KycService {
             deleteAfterCommit(replacedKey);
         }
 
-        return ResponseEntity.ok(Map.of(
-                "status", "success",
-                "message", "reviewing Kyc information"
-        ));
+        return KycRecordResponse.from(savedRecord);
     }
 
     private void requireAllowedReupload(MemberKycRecord existing, Member member, Staff uploader) {

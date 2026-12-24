@@ -1,6 +1,7 @@
 package com.bynexlabs.bankingbackend.service;
 
 import com.bynexlabs.bankingbackend.DTO.member.MemberDetails;
+import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.OtherAccountCreationEvent;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.SharesAccountEvent;
 import com.bynexlabs.bankingbackend.Repository.MemberRepository;
@@ -23,10 +24,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.ResponseEntity;
 
 import java.time.LocalDate;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -134,10 +133,12 @@ class MemberServiceTest {
         });
         when(branchService.getBranchDetails(branch.getId())).thenReturn(branch);
 
-        ResponseEntity<?> response = memberService.registerNewMember(registration("current"), registrar);
+        MemberProfileResponse response = memberService.registerNewMember(registration("current"), registrar);
 
-        assertThat(response.getStatusCode().value()).isEqualTo(200);
-        assertThat(((Map<?, ?>) response.getBody()).get("Id")).isEqualTo(memberId);
+        // The create answer is the new member; the accounts are opened after commit by the queue.
+        assertThat(response.getMemberId()).isEqualTo(memberId);
+        assertThat(response.getMembershipStatus()).isEqualTo(MembershipStatus.PENDING);
+        assertThat(response.getAccounts()).isEmpty();
 
         ArgumentCaptor<Member> savedMember = ArgumentCaptor.forClass(Member.class);
         verify(memberRepository).save(savedMember.capture());

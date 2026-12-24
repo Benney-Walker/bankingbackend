@@ -29,7 +29,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,7 +65,7 @@ public class MemberService {
     }
 
     @Transactional
-    public ResponseEntity<?> registerNewMember(MemberDetails request, Staff registeredBy) {
+    public MemberProfileResponse registerNewMember(MemberDetails request, Staff registeredBy) {
         if (registeredBy == null) {
             throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
                     "Staff account not found or inactive");
@@ -112,10 +111,9 @@ public class MemberService {
                 RabbitMQConfig.OTHER_ACCOUNT_CREATION_ROUTING_KEY, otherEvent);
         auditLogService.recordAs(registeredBy.getStaffId(), AuditAction.MEMBER_REGISTERED,
                 AuditTargetType.MEMBER, savedMember.getId(), "Selected account " + accountType);
-        return ResponseEntity.ok(Map.of(
-                "status", "success",
-                "Id", savedMember.getId()
-        ));
+        // The accounts are opened by the queue consumers after this commits, so none exist yet;
+        // GET /api/v1/members/{memberId} shows them once they are.
+        return MemberProfileResponse.from(savedMember, List.of());
     }
 
 

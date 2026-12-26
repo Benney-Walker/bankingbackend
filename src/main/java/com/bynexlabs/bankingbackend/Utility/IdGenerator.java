@@ -17,8 +17,9 @@ public class IdGenerator {
 
         switch (idType) {
             case STAFF_ID ->  {
+                String prefix = "PC";
                 long STAFF_ID = 900100;
-                newCode = String.valueOf(getEntityCode(idType, STAFF_ID));
+                newCode = prefix + getEntityCode(idType, STAFF_ID);
             }
             case MEMBER_ACCOUNT -> {
                 long MEMBER_ACCOUNT = 10000;

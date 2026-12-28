@@ -50,14 +50,20 @@ public class FinancialSettingsService {
                 .orElseThrow(FinancialSettingsService::missingRow);
     }
 
+    /** Whether a manager has saved the settings yet; other changes wait until then (V54). */
+    @Transactional(readOnly = true)
+    public boolean isConfigured() {
+        return current().isConfigured();
+    }
+
     @Transactional(readOnly = true)
     public FinancialSettingsResponse getSettings() {
         return FinancialSettingsResponse.from(current());
     }
 
     /**
-     * Replaces the settings. The request's version must match the stored one: if another
-     * administrator saved in between, this edit is rejected (409) so they can reload and retry.
+     * Replaces the settings, and marks them set the first time. The request's version must match
+     * the stored one: if another manager saved in between, this edit is rejected (409) so they can reload and retry.
      * The change is recorded in the audit log with old and new values.
      */
     @Transactional
@@ -85,13 +91,14 @@ public class FinancialSettingsService {
         track(changes, "minFirstDeposit", settings.getMinFirstDeposit(), request.getMinFirstDeposit());
         track(changes, "withdrawalMinBalance", settings.getWithdrawalMinBalance(), request.getWithdrawalMinBalance());
         track(changes, "withdrawalDailyLimit", settings.getWithdrawalDailyLimit(), request.getWithdrawalDailyLimit());
-        track(changes, "withdrawalFeeEnabled", settings.isWithdrawalFeeEnabled(), request.getWithdrawalFeeEnabled());
+        track(changes, "withdrawalFeeEnabled", settings.getWithdrawalFeeEnabled(), request.getWithdrawalFeeEnabled());
         track(changes, "withdrawalFeeType", settings.getWithdrawalFeeType(), request.getWithdrawalFeeType());
         track(changes, "withdrawalFeeValue", settings.getWithdrawalFeeValue(), request.getWithdrawalFeeValue());
         track(changes, "loanMinMembershipMonths", settings.getLoanMinMembershipMonths(), request.getLoanMinMembershipMonths());
 
         // Saving without changes is a no-op, so the version doesn't move and nothing is logged.
-        if (changes.isEmpty()) {
+        // The first save always counts, even if every value matches the empty start.
+        if (changes.isEmpty() && settings.isConfigured()) {
             return FinancialSettingsResponse.from(settings);
         }
 
@@ -105,6 +112,7 @@ public class FinancialSettingsService {
         settings.setLoanMinMembershipMonths(request.getLoanMinMembershipMonths());
         settings.setUpdatedAt(Instant.now(clock));
         settings.setUpdatedBy(editorStaffId);
+        settings.setConfigured(true);
 
         // saveAndFlush so the response carries the incremented version.
         FinancialSettings saved = settingsRepo.saveAndFlush(settings);

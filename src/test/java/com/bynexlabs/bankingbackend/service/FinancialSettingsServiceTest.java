@@ -49,7 +49,7 @@ class FinancialSettingsServiceTest {
         service.clock = Clock.fixed(NOW, ZoneOffset.UTC);
     }
 
-    /** The values V31 seeds. */
+    /** Settings a manager has already saved (the values V31 used to seed). */
     private FinancialSettings seeded() {
         return FinancialSettings.builder()
                 .id(FinancialSettings.SINGLETON_ID)
@@ -63,6 +63,23 @@ class FinancialSettingsServiceTest {
                 .loanMinMembershipMonths(3)
                 .version(0L)
                 .updatedAt(Instant.parse("2026-11-14T00:00:00Z"))
+                .updatedBy("PC900100")
+                .configured(true)
+                .build();
+    }
+
+    /** The empty start V54 leaves: numbers 0, fee choices null, not set. */
+    private FinancialSettings unset() {
+        return FinancialSettings.builder()
+                .id(FinancialSettings.SINGLETON_ID)
+                .initialShareAmount(BigDecimal.ZERO)
+                .minFirstDeposit(BigDecimal.ZERO)
+                .withdrawalMinBalance(BigDecimal.ZERO)
+                .withdrawalDailyLimit(BigDecimal.ZERO)
+                .withdrawalFeeValue(BigDecimal.ZERO)
+                .loanMinMembershipMonths(0)
+                .version(1L)
+                .updatedAt(Instant.parse("2026-12-28T00:00:00Z"))
                 .build();
     }
 
@@ -139,6 +156,38 @@ class FinancialSettingsServiceTest {
     }
 
     // 50 and 50.0000 are the same amount, so saving the form unchanged does nothing.
+    @Test
+    void unsetSettingsAreShownEmpty() {
+        when(settingsRepo.findById(FinancialSettings.SINGLETON_ID)).thenReturn(Optional.of(unset()));
+
+        FinancialSettingsResponse response = service.getSettings();
+
+        assertThat(response.configured()).isFalse();
+        assertThat(response.withdrawalFeeEnabled()).isNull();
+        assertThat(response.withdrawalFeeType()).isNull();
+        assertThat(response.withdrawalDailyLimit()).isZero();
+        assertThat(service.isConfigured()).isFalse();
+    }
+
+    @Test
+    void theFirstSaveMarksTheSettingsSet() {
+        FinancialSettings settings = unset();
+        when(settingsRepo.lockById(FinancialSettings.SINGLETON_ID)).thenReturn(Optional.of(settings));
+        when(settingsRepo.saveAndFlush(settings)).thenAnswer(invocation -> {
+            settings.setVersion(2L);
+            return settings;
+        });
+
+        FinancialSettingsResponse response = service.updateSettings(sameAsSeeded().withdrawalFeeEnabled(false)
+                .version(1L).build(), "PC900100");
+
+        assertThat(response.configured()).isTrue();
+        assertThat(response.withdrawalFeeEnabled()).isFalse();
+        assertThat(response.withdrawalFeeType()).isEqualTo(FeeType.FLAT);
+        assertThat(response.updatedBy()).isEqualTo("PC900100");
+        assertThat(settings.chargesWithdrawalFee()).isFalse();
+    }
+
     @Test
     void savingWithoutChangesDoesNothing() {
         when(settingsRepo.lockById(FinancialSettings.SINGLETON_ID)).thenReturn(Optional.of(seeded()));

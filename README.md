@@ -325,23 +325,23 @@ Owner decisions 2026-11-15:
 
 Settings the credit union changes without a code change live in the `financial_settings` table (V31), one row. Managers will edit them from the desktop app; the backend reads them through `FinancialSettingsService`.
 
-| Setting | Meaning | Mock value |
+| Setting | Meaning | Starts as (V54) |
 |---|---|---|
-| `initialShareAmount` | Fixed amount (GHS) taken from a member's first deposit for the mandatory share purchase | 50.00 |
-| `minFirstDeposit` | A member's first deposit must be at least this (GHS); can't be below `initialShareAmount` | 100.00 |
-| `withdrawalMinBalance` | Balance an account must keep after a withdrawal (GHS) | 20.00 |
-| `withdrawalDailyLimit` | Most that can be withdrawn from one account per day (GHS) | 10,000.00 |
-| `withdrawalFeeEnabled` | Whether the withdrawal fee is charged. Starts off (V54): the credit union hasn't said whether it charges one, so a manager turns it on | false |
-| `withdrawalFeeType` | `FLAT` (GHS per withdrawal) or `PERCENTAGE` (of the amount withdrawn) | FLAT |
-| `withdrawalFeeValue` | GHS for `FLAT`; percent for `PERCENTAGE` (1.5 = 1.5%, at most 100). A percentage fee is rounded to 2 decimal places, half up | 2.00 |
-| `loanMinMembershipMonths` | A member must have been registered this many months before they can apply for a loan (V46) | 3 |
+| `initialShareAmount` | Fixed amount (GHS) taken from a member's first deposit for the mandatory share purchase | 0 |
+| `minFirstDeposit` | A member's first deposit must be at least this (GHS); can't be below `initialShareAmount` | 0 |
+| `withdrawalMinBalance` | Balance an account must keep after a withdrawal (GHS) | 0 |
+| `withdrawalDailyLimit` | Most that can be withdrawn from one account per day (GHS) | 0 |
+| `withdrawalFeeEnabled` | Whether the withdrawal fee is charged | null |
+| `withdrawalFeeType` | `FLAT` (GHS per withdrawal) or `PERCENTAGE` (of the amount withdrawn) | null |
+| `withdrawalFeeValue` | GHS for `FLAT`; percent for `PERCENTAGE` (1.5 = 1.5%, at most 100). A percentage fee is rounded to 2 decimal places, half up | 0 |
+| `loanMinMembershipMonths` | A member must have been registered this many months before they can apply for a loan (V46) | 0 |
 
-The mock values are placeholders until the credit union gives its real ones.
+The credit union hasn't given its rules yet, so every setting starts empty (V54, owner 2026-12-28): numbers 0, the two fee choices null, and `configured` false. **Until a manager saves the settings once, the backend refuses other changes** with 409 `FINANCIAL_SETTINGS_NOT_SET` ("A manager must set the financial settings first"), for managers, agents and collectors alike. Still allowed before then: every `GET`; `/api/v1/auth/**` (sign-in, refresh, logout, password reset); `/api/v1/provisioning/**`; `PUT /api/v1/financial-settings`; staff (`POST /api/v1/staff`, editing, roles, status, unlocking); branches (`POST /api/v1/branches`). The check is `config/FinancialSettingsGate`, after Spring Security, so a request without a token still gets 401 first. Settings saved before V54 count as set and keep their values.
 
 - **Updating:** `FinancialSettingsService.updateSettings` replaces all values at once. The request carries the `version` the client last read; if someone else saved in between, it's rejected with 409 so they can reload. Saving unchanged values does nothing.
 - **Validation:** amounts can't be negative, the daily limit must be above zero, at most 4 decimal places, and a percentage fee can't exceed 100. The database enforces the same rules.
 - **History:** each change is recorded in the audit log (`FINANCIAL_SETTINGS_UPDATED`) with old and new values and who made it.
-- **Endpoints (2026-12-28):** `GET /api/v1/financial-settings` (managers and agents) answers the settings above plus `version`, `updatedAt` and `updatedBy`. `PUT /api/v1/financial-settings` (managers only; agents 403) takes every value plus the `version` last read and answers 200 with the saved settings. Errors: 400 `MIN_FIRST_DEPOSIT_BELOW_SHARE_AMOUNT`, 400 `WITHDRAWAL_FEE_PERCENT_TOO_HIGH`, 409 `SETTINGS_CHANGED`, field validation as a 400 map. Saving without a change answers the same settings and leaves the version as it is. Deposits, first deposits and withdrawals read the settings inside their own transaction.
+- **Endpoints (2026-12-28):** `GET /api/v1/financial-settings` (managers and agents) answers the settings above plus `version`, `updatedAt`, `updatedBy` and `configured`. `PUT /api/v1/financial-settings` (managers only; agents 403) takes every value plus the `version` last read and answers 200 with the saved settings. Errors: 400 `MIN_FIRST_DEPOSIT_BELOW_SHARE_AMOUNT`, 400 `WITHDRAWAL_FEE_PERCENT_TOO_HIGH`, 409 `SETTINGS_CHANGED`, field validation as a 400 map. Saving without a change answers the same settings and leaves the version as it is. Deposits, first deposits and withdrawals read the settings inside their own transaction.
 
 ## Transactions and ledger
 
@@ -507,7 +507,7 @@ Migrations are in `src/main/resources/db/migration` and are never edited once ap
 | V51 | `service_status` (one row, seeded `ACTIVE`) and `used_service_status_command` (command IDs until expiry): service status set by Bynex Labs |
 | V52 | KYC reviewed by staff only: records still `PENDING` (waiting for the removed automated check) move to `MANUAL_REVIEW`; unsent KYC verification messages are deleted from `outbox_events` |
 | V53 | Optional `idempotency_key` (unique, at most 100 characters) on `member` and `loan_application`, for retries of registration and loan applications (2026-12-28) |
-| V54 | The withdrawal fee starts off (it was seeded on at GHS 2.00), only if the settings were never saved; the version moves (2026-12-28) |
+| V54 | Financial settings start empty: `configured` column (true for settings already saved); for unset settings numbers 0 and the fee on/off and type NULL; the daily limit may be 0 only while unset (2026-12-28) |
 
 ## Status
 
@@ -586,4 +586,4 @@ A history, in the words of the time: the role ADMINISTRATOR is called MANAGER si
 - **Idempotent member registration and loan applications (2026-12-28, V53):** an optional `idempotencyKey` on `POST /api/v1/members` and `POST /api/v1/loan-applications`; a resend answers 200 with the first record instead of `MEMBER_PHONE_TAKEN` or `LOAN_APPLICATION_PENDING`.
 - **Branch and limited view on member details (2026-12-28):** `GET /api/v1/members/{memberId}` shows the branch; an agent opening another branch's member gets the name, phone, status, branch and accounts only, marked `limitedView: true`.
 - **Financial settings endpoints (2026-12-28):** `GET /api/v1/financial-settings` for managers and agents and `PUT` for managers, over the existing settings service; asked for by the desktop app.
-- **Withdrawal fee off until set (2026-12-28, V54):** the credit union decides whether withdrawals carry a fee; until a manager turns it on in the financial settings, none is charged.
+- **Financial settings first (2026-12-28, V54):** the settings start empty and every change except staff, branches, sign-in and the settings themselves waits (409 `FINANCIAL_SETTINGS_NOT_SET`) until a manager saves them; the credit union chooses the withdrawal fee (on or off, flat or percentage) and every limit.

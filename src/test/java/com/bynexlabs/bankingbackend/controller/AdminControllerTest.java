@@ -50,7 +50,7 @@ class AdminControllerTest {
 
     private final FinancialSettingsResponse settings = new FinancialSettingsResponse(new BigDecimal("50.00"),
             new BigDecimal("100.00"), new BigDecimal("20.00"), new BigDecimal("2000.00"), true, FeeType.FLAT,
-            new BigDecimal("2.00"), 3, 4L, Instant.parse("2026-12-28T01:00:00Z"), MANAGER_STAFF_ID);
+            new BigDecimal("2.00"), 3, 4L, Instant.parse("2026-12-28T01:00:00Z"), MANAGER_STAFF_ID, true);
 
     @Test
     void financialSettingsAreTheCurrentOnes() {

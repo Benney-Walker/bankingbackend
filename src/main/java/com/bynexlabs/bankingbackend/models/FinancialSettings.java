@@ -18,8 +18,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * The credit union's editable financial settings (V31): one row, changed by administrators
- * through the backend rather than in code. Read through FinancialSettingsService.
+ * The credit union's editable financial settings (V31): one row, changed by managers through the
+ * backend rather than in code. Read through FinancialSettingsService. They start empty (V54):
+ * numbers 0, the fee choices null, configured false until a manager saves them once; until then
+ * the backend refuses other changes, so business logic never sees the empty values.
  */
 @Entity
 @Table(name = "financial_settings")
@@ -50,11 +52,13 @@ public class FinancialSettings {
     @Column(name = "withdrawal_daily_limit", nullable = false, precision = 19, scale = 4)
     private BigDecimal withdrawalDailyLimit;
 
-    @Column(name = "withdrawal_fee_enabled", nullable = false)
-    private boolean withdrawalFeeEnabled;
+    /** Null until the settings are first saved. */
+    @Column(name = "withdrawal_fee_enabled")
+    private Boolean withdrawalFeeEnabled;
 
+    /** Null until the settings are first saved. */
     @Enumerated(EnumType.STRING)
-    @Column(name = "withdrawal_fee_type", nullable = false, length = 20)
+    @Column(name = "withdrawal_fee_type", length = 20)
     private FeeType withdrawalFeeType;
 
     @Column(name = "withdrawal_fee_value", nullable = false, precision = 19, scale = 4)
@@ -73,4 +77,13 @@ public class FinancialSettings {
 
     @Column(name = "updated_by", length = 50)
     private String updatedBy;
+
+    /** True once a manager has saved the settings (V54). */
+    @Column(name = "configured", nullable = false)
+    private boolean configured;
+
+    /** Whether withdrawals carry a fee; false while the settings are unset. */
+    public boolean chargesWithdrawalFee() {
+        return Boolean.TRUE.equals(withdrawalFeeEnabled);
+    }
 }

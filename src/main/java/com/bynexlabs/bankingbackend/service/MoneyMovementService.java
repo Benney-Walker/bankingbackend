@@ -368,7 +368,7 @@ public class MoneyMovementService {
      * to 2 decimal places (owner decision 2026-11-14), half up.
      */
     static BigDecimal withdrawalFee(FinancialSettings settings, BigDecimal amount) {
-        if (!settings.isWithdrawalFeeEnabled()) {
+        if (!settings.chargesWithdrawalFee()) {
             return BigDecimal.ZERO;
         }
         if (settings.getWithdrawalFeeType() == FeeType.PERCENTAGE) {
@@ -384,7 +384,7 @@ public class MoneyMovementService {
         if (spendable.signum() <= 0) {
             return BigDecimal.ZERO;
         }
-        if (!settings.isWithdrawalFeeEnabled()) {
+        if (!settings.chargesWithdrawalFee()) {
             return spendable;
         }
         BigDecimal max = switch (settings.getWithdrawalFeeType()) {

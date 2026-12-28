@@ -1,5 +1,8 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
+import org.springframework.dao.DataIntegrityViolationException;
+import java.util.Optional;
 import com.bynexlabs.bankingbackend.DTO.member.MemberDetails;
 import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberSummaryResponse;
@@ -65,10 +68,17 @@ public class MemberService {
     }
 
     @Transactional
-    public MemberProfileResponse registerNewMember(MemberDetails request, Staff registeredBy) {
+    public CreationResult<MemberProfileResponse> registerNewMember(MemberDetails request, Staff registeredBy) {
         if (registeredBy == null) {
             throw new UnauthorizedException(ErrorCode.STAFF_NOT_FOUND_OR_INACTIVE,
                     "Staff account not found or inactive");
+        }
+        String idempotencyKey = TransactionService.optionalKey(request.getIdempotencyKey());
+        if (idempotencyKey != null) {
+            Optional<Member> earlier = memberRepository.findByIdempotencyKey(idempotencyKey);
+            if (earlier.isPresent()) {
+                return CreationResult.repeated(replayedRegistration(earlier.get(), request));
+            }
         }
 
         // Validate the input before touching the database (the branch lookup included).
@@ -95,7 +105,8 @@ public class MemberService {
         member.setMembershipStatus(MembershipStatus.PENDING);
         // Recorded because only this staff member may re-upload the member's KYC after a rejection.
         member.setRegisteredBy(registeredBy);
-        Member savedMember = memberRepository.save(member);
+        member.setIdempotencyKey(idempotencyKey);
+        Member savedMember = saveNewMember(member);
 
         SharesAccountEvent sharesAccountEvent = SharesAccountEvent.builder()
                 .memberId(savedMember.getId())
@@ -113,7 +124,33 @@ public class MemberService {
                 AuditTargetType.MEMBER, savedMember.getId(), "Selected account " + accountType);
         // The accounts are opened by the queue consumers after this commits, so none exist yet;
         // GET /api/v1/members/{memberId} shows them once they are.
-        return MemberProfileResponse.from(savedMember, List.of());
+        return CreationResult.created(MemberProfileResponse.from(savedMember, List.of()));
+    }
+
+    // A resend of an earlier registration: the member it created, with the accounts opened since.
+    private MemberProfileResponse replayedRegistration(Member earlier, MemberDetails request) {
+        boolean sameRequest = earlier.getPhoneNumber().equals(request.getPhoneNumber())
+                && earlier.getFirstName().equals(request.getFirstName())
+                && earlier.getLastName().equals(request.getLastName())
+                && earlier.getBranch() != null && earlier.getBranch().getId().equals(request.getBranchId());
+        if (!sameRequest) {
+            throw new ConflictException(ErrorCode.IDEMPOTENCY_KEY_REUSED,
+                    "This idempotency key was already used to register a different member");
+        }
+        return MemberProfileResponse.from(earlier, memberAccountRepo.findByMember_Id(earlier.getId()));
+    }
+
+    // With a key, a simultaneous resend can reach the unique index first; that one wins.
+    private Member saveNewMember(Member member) {
+        if (member.getIdempotencyKey() == null) {
+            return memberRepository.save(member);
+        }
+        try {
+            return memberRepository.saveAndFlush(member);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflictException(ErrorCode.IDEMPOTENCY_KEY_IN_PROGRESS,
+                    "A registration with this idempotency key is already being processed");
+        }
     }
 
 

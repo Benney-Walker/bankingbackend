@@ -102,8 +102,9 @@ public class MemberController {
 
     @PostMapping("/members")
     public ResponseEntity<MemberProfileResponse> addNewMember(@Valid @RequestBody MemberDetails memberDetails) {
-        MemberProfileResponse member = memberService.registerNewMember(memberDetails, staffProvider.getStaff());
-        return CreationResult.created(member).toResponse("/api/v1/members/{memberId}", member.getMemberId());
+        CreationResult<MemberProfileResponse> member = memberService.registerNewMember(memberDetails,
+                staffProvider.getStaff());
+        return member.toResponse("/api/v1/members/{memberId}", member.body().getMemberId());
     }
 
     @PostMapping(

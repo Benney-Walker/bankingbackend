@@ -24,6 +24,8 @@ public interface LoanApplicationRepo extends JpaRepository<LoanApplication, UUID
 
     boolean existsByMember_IdAndStatus(UUID memberId, ApplicationStatus status);
 
+    Optional<LoanApplication> findByIdempotencyKey(String idempotencyKey);
+
     @EntityGraph(attributePaths = {"member", "member.branch", "loanProduct"})
     Page<LoanApplication> findByStatus(ApplicationStatus status, Pageable pageable);
 

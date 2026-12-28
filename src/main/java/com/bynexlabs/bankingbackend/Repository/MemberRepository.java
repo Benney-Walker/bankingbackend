@@ -15,6 +15,8 @@ import java.util.UUID;
 @Repository
 public interface MemberRepository extends JpaRepository<Member, UUID> {
     Optional<Member> findByPhoneNumber(String phoneNumber);
+
+    Optional<Member> findByIdempotencyKey(String idempotencyKey);
     boolean existsByPhoneNumber(String phoneNumber);
 
     boolean existsByPhoneNumberAndIdNot(String phoneNumber, UUID id);

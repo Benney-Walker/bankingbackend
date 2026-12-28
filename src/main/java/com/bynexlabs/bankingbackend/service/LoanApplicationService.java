@@ -1,5 +1,7 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
+import java.util.Optional;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationRequest;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationResponse;
 import com.bynexlabs.bankingbackend.Repository.AmortizationScheduleRepo;
@@ -108,8 +110,17 @@ public class LoanApplicationService {
     Clock clock = Clock.system(ZoneId.of("Africa/Accra"));
 
     @Transactional
-    public LoanApplicationResponse apply(LoanApplicationRequest request, Staff staff) {
+    public CreationResult<LoanApplicationResponse> apply(LoanApplicationRequest request, Staff staff) {
         BigDecimal amount = MoneyRules.requireValidAmount(request.getAmount());
+        String idempotencyKey = TransactionService.optionalKey(request.getIdempotencyKey());
+        if (idempotencyKey != null) {
+            // Checked before the eligibility rules: the earlier application may since have been
+            // reviewed, and its answer must still come back.
+            Optional<LoanApplication> earlier = applicationRepo.findByIdempotencyKey(idempotencyKey);
+            if (earlier.isPresent()) {
+                return CreationResult.repeated(replayedApplication(earlier.get(), request, amount));
+            }
+        }
         LoanProduct product = productRepo.findById(request.getProductId())
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.LOAN_PRODUCT_NOT_FOUND,
                         "Loan product not found"));
@@ -141,11 +152,17 @@ public class LoanApplicationService {
                     .purpose(request.getPurpose() == null || request.getPurpose().isBlank() ? null : request.getPurpose().trim())
                     .status(ApplicationStatus.PENDING)
                     .appliedBy(staff)
+                    .idempotencyKey(idempotencyKey)
                     .createdAt(now)
                     .updatedAt(now)
                     .build());
         } catch (DataIntegrityViolationException e) {
             // Two applications for the same member at once: the unique index lets only one in.
+            // With a key, it is most likely this request's own resend.
+            if (idempotencyKey != null) {
+                throw new ConflictException(ErrorCode.IDEMPOTENCY_KEY_IN_PROGRESS,
+                        "An application with this idempotency key is already being processed");
+            }
             throw new ConflictException(ErrorCode.LOAN_APPLICATION_PENDING,
                     "This member already has a loan application waiting for review");
         }
@@ -156,7 +173,21 @@ public class LoanApplicationService {
                 application.getId().toString(), "Member " + member.getId() + ": GHS " + MoneyMovementService.ghs(amount)
                         + " for " + request.getTermMonths() + " months (" + product.getName() + "), "
                         + guarantors.size() + " guarantor(s)");
-        return LoanApplicationResponse.from(application, saved, null);
+        return CreationResult.created(LoanApplicationResponse.from(application, saved, null));
+    }
+
+    // A resend of an earlier application: that application as it stands now.
+    private LoanApplicationResponse replayedApplication(LoanApplication earlier, LoanApplicationRequest request,
+                                                        BigDecimal amount) {
+        boolean sameRequest = earlier.getMember().getId().equals(request.getMemberId())
+                && earlier.getLoanProduct().getId().equals(request.getProductId())
+                && earlier.getRequestedAmount().compareTo(amount) == 0
+                && earlier.getRequestedTermMonths().equals(request.getTermMonths());
+        if (!sameRequest) {
+            throw new ConflictException(ErrorCode.IDEMPOTENCY_KEY_REUSED,
+                    "This idempotency key was already used for a different loan application");
+        }
+        return get(earlier.getId());
     }
 
     /**

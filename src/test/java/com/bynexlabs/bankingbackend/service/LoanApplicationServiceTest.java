@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationRequest;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanApplicationResponse;
 import com.bynexlabs.bankingbackend.DTO.loan.LoanGuarantorResponse;
@@ -137,7 +138,7 @@ class LoanApplicationServiceTest {
         });
         when(guarantorRepo.saveAll(anyList())).thenAnswer(i -> i.getArgument(0));
 
-        LoanApplicationResponse response = service.apply(request(), agent);
+        LoanApplicationResponse response = service.apply(request(), agent).body();
 
         assertThat(response.status()).isEqualTo(ApplicationStatus.PENDING);
         assertThat(response.requestedAmount()).isEqualByComparingTo("1000");
@@ -145,6 +146,68 @@ class LoanApplicationServiceTest {
         assertThat(response.guarantors()).extracting(LoanGuarantorResponse::name).containsExactly("Kofi Boateng");
         verify(auditLogService).recordAs(eq("900120"), eq(AuditAction.LOAN_APPLICATION_SUBMITTED),
                 eq(AuditTargetType.LOAN_APPLICATION), anyString(), anyString());
+    }
+
+    // --- idempotency key (owner, 2026-12-28) ---
+
+    private LoanApplication appliedEarlier(String key, ApplicationStatus status) {
+        LoanApplication earlier = LoanApplication.builder().id(UUID.randomUUID()).member(member).loanProduct(product)
+                .requestedAmount(new BigDecimal("1000.00")).requestedTermMonths(6).status(status).appliedBy(agent)
+                .idempotencyKey(key).createdAt(NOW).updatedAt(NOW).build();
+        when(applicationRepo.findByIdempotencyKey(key)).thenReturn(Optional.of(earlier));
+        return earlier;
+    }
+
+    // The earlier application was approved since, so the rules would now refuse a new one.
+    @Test
+    void aResendWithTheSameKeyAnswersTheEarlierApplicationAsItStands() {
+        LoanApplication earlier = appliedEarlier("loan-1", ApplicationStatus.REJECTED);
+        when(applicationRepo.findById(earlier.getId())).thenReturn(Optional.of(earlier));
+        when(guarantorRepo.findByLoanApplication_Id(earlier.getId())).thenReturn(List.of());
+        LoanApplicationRequest resend = request();
+        resend.setIdempotencyKey("loan-1");
+
+        CreationResult<LoanApplicationResponse> result = service.apply(resend, agent);
+
+        assertThat(result.newlyCreated()).isFalse();
+        assertThat(result.body().id()).isEqualTo(earlier.getId());
+        assertThat(result.body().status()).isEqualTo(ApplicationStatus.REJECTED);
+        verify(applicationRepo, never()).saveAndFlush(any(LoanApplication.class));
+        verify(productRepo, never()).findById(any());
+    }
+
+    @Test
+    void theSameKeyForADifferentApplicationIsRefused() {
+        appliedEarlier("loan-1", ApplicationStatus.PENDING);
+        LoanApplicationRequest other = request();
+        other.setAmount(new BigDecimal("2000"));
+        other.setIdempotencyKey("loan-1");
+
+        assertThatThrownBy(() -> service.apply(other, agent))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("This idempotency key was already used for a different loan application");
+    }
+
+    @Test
+    void aNewKeyIsStoredWithTheApplication() {
+        readyToApply();
+        when(applicationRepo.findByIdempotencyKey("loan-2")).thenReturn(Optional.empty());
+        when(memberRepository.findAllById(any())).thenReturn(List.of(guarantor));
+        when(applicationRepo.saveAndFlush(any(LoanApplication.class))).thenAnswer(i -> {
+            LoanApplication a = i.getArgument(0);
+            a.setId(UUID.randomUUID());
+            return a;
+        });
+        when(guarantorRepo.saveAll(anyList())).thenAnswer(i -> i.getArgument(0));
+        LoanApplicationRequest request = request();
+        request.setIdempotencyKey("loan-2");
+
+        CreationResult<LoanApplicationResponse> result = service.apply(request, agent);
+
+        assertThat(result.newlyCreated()).isTrue();
+        ArgumentCaptor<LoanApplication> saved = ArgumentCaptor.forClass(LoanApplication.class);
+        verify(applicationRepo).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getIdempotencyKey()).isEqualTo("loan-2");
     }
 
     // Owner decision 2026-11-24: minimum membership time from financial settings.

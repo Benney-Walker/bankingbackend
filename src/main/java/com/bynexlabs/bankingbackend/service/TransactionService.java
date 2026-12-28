@@ -88,6 +88,14 @@ public class TransactionService {
         }
     }
 
+    /**
+     * For requests where the key may be left out (member registration, loan applications): null
+     * when none was sent, otherwise the key checked as above.
+     */
+    public static String optionalKey(String idempotencyKey) {
+        return idempotencyKey == null || idempotencyKey.isBlank() ? null : requireValidKey(idempotencyKey);
+    }
+
     public static String requireValidKey(String idempotencyKey) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             throw new BadRequestException(ErrorCode.IDEMPOTENCY_KEY_REQUIRED, "Idempotency key is required");

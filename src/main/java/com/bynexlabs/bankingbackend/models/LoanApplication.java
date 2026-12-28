@@ -71,6 +71,10 @@ public class LoanApplication {
     @JoinColumn(name = "applied_by")
     private Staff appliedBy;
 
+    // The app's key for the application request, when it sent one; a resend returns this application.
+    @Column(name = "idempotency_key", unique = true, length = 100, updatable = false)
+    private String idempotencyKey;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reviewed_by")
     private Staff reviewedBy;

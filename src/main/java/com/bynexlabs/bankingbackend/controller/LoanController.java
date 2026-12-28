@@ -76,9 +76,8 @@ public class LoanController {
     /** Applies for a loan for a member; a manager then approves or rejects it. */
     @PostMapping("/loan-applications")
     public ResponseEntity<LoanApplicationResponse> apply(@Valid @RequestBody LoanApplicationRequest request) {
-        LoanApplicationResponse application = applicationService.apply(request, staffProvider.getStaff());
-        return CreationResult.created(application)
-                .toResponse("/api/v1/loan-applications/{applicationId}", application.id());
+        CreationResult<LoanApplicationResponse> application = applicationService.apply(request, staffProvider.getStaff());
+        return application.toResponse("/api/v1/loan-applications/{applicationId}", application.body().id());
     }
 
     /** Applications, newest first: by member, or by status (all when neither is given). */

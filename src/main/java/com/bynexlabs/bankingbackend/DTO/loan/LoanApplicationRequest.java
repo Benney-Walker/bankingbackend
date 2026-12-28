@@ -45,4 +45,9 @@ public class LoanApplicationRequest {
 
     @Size(max = 500, message = "Purpose can be at most 500 characters")
     private String purpose;
+
+    // Optional (owner, 2026-12-28): one per application, re-sent unchanged on a retry, so a
+    // retry after a lost answer gets the application back (200) instead of LOAN_APPLICATION_PENDING.
+    @Size(max = 100, message = "Idempotency key must be at most 100 characters")
+    private String idempotencyKey;
 }

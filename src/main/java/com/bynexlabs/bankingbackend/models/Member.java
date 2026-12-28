@@ -54,6 +54,10 @@ public class Member {
     @JoinColumn(name = "registered_by", updatable = false)
     private Staff registeredBy;
 
+    // The app's key for the registration request, when it sent one; a resend returns this member.
+    @Column(name = "idempotency_key", unique = true, length = 100, updatable = false)
+    private String idempotencyKey;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

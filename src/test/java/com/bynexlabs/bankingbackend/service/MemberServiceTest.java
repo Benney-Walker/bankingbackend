@@ -1,5 +1,11 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.CreationResult;
+import com.bynexlabs.bankingbackend.Repository.MemberAccountRepo;
+import com.bynexlabs.bankingbackend.models.MemberAccount;
+import com.bynexlabs.bankingbackend.constant.AccountStatus;
+import java.util.List;
+import java.util.Optional;
 import com.bynexlabs.bankingbackend.DTO.member.MemberDetails;
 import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.OtherAccountCreationEvent;
@@ -51,6 +57,9 @@ class MemberServiceTest {
 
     @Mock
     private BranchService branchService;
+
+    @Mock
+    private MemberAccountRepo memberAccountRepo;
 
     private final Branch branch = Branch.builder().id(UUID.randomUUID()).name("Tarkwa").build();
 
@@ -133,7 +142,9 @@ class MemberServiceTest {
         });
         when(branchService.getBranchDetails(branch.getId())).thenReturn(branch);
 
-        MemberProfileResponse response = memberService.registerNewMember(registration("current"), registrar);
+        CreationResult<MemberProfileResponse> result = memberService.registerNewMember(registration("current"), registrar);
+        MemberProfileResponse response = result.body();
+        assertThat(result.newlyCreated()).isTrue();
 
         // The create answer is the new member; the accounts are opened after commit by the queue.
         assertThat(response.getMemberId()).isEqualTo(memberId);
@@ -157,5 +168,65 @@ class MemberServiceTest {
                 eq(OtherAccountCreationEvent.builder().memberId(memberId).accountType(AccountType.CURRENT).build()));
         verify(auditLogService).recordAs("900105", AuditAction.MEMBER_REGISTERED, AuditTargetType.MEMBER, memberId,
                 "Selected account CURRENT");
+    }
+
+    // --- idempotency key (owner, 2026-12-28) ------------------------------------------------
+
+    private Member registeredEarlier(String key) {
+        Member earlier = Member.builder().id(UUID.randomUUID()).firstName("Ama").lastName("Mensah")
+                .phoneNumber("0241234567").branch(branch).membershipStatus(MembershipStatus.PENDING)
+                .idempotencyKey(key).build();
+        when(memberRepository.findByIdempotencyKey(key)).thenReturn(Optional.of(earlier));
+        return earlier;
+    }
+
+    @Test
+    void aResendWithTheSameKeyAnswersTheMemberItCreated() {
+        Member earlier = registeredEarlier("reg-1");
+        MemberAccount shares = MemberAccount.builder().id(UUID.randomUUID()).member(earlier).accountNumber("1004312346")
+                .accountType(AccountType.SHARES).status(AccountStatus.INACTIVE).build();
+        when(memberAccountRepo.findByMember_Id(earlier.getId())).thenReturn(List.of(shares));
+        MemberDetails resend = registration("savings");
+        resend.setIdempotencyKey("reg-1");
+
+        CreationResult<MemberProfileResponse> result = memberService.registerNewMember(resend, registrar);
+
+        assertThat(result.newlyCreated()).isFalse();
+        assertThat(result.body().getMemberId()).isEqualTo(earlier.getId());
+        assertThat(result.body().getAccounts()).hasSize(1);
+        verify(memberRepository, never()).save(any(Member.class));
+        verifyNoInteractions(outboxService, auditLogService, branchService);
+    }
+
+    @Test
+    void theSameKeyForADifferentMemberIsRefused() {
+        registeredEarlier("reg-1");
+        MemberDetails other = registration("savings");
+        other.setPhoneNumber("0551234567");
+        other.setIdempotencyKey("reg-1");
+
+        assertThatThrownBy(() -> memberService.registerNewMember(other, registrar))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("This idempotency key was already used to register a different member");
+    }
+
+    @Test
+    void aNewKeyIsStoredWithTheMember() {
+        when(memberRepository.findByIdempotencyKey("reg-2")).thenReturn(Optional.empty());
+        when(branchService.getBranchDetails(branch.getId())).thenReturn(branch);
+        when(memberRepository.saveAndFlush(any(Member.class))).thenAnswer(invocation -> {
+            Member member = invocation.getArgument(0);
+            member.setId(UUID.randomUUID());
+            return member;
+        });
+        MemberDetails details = registration("savings");
+        details.setIdempotencyKey(" reg-2 ");
+
+        CreationResult<MemberProfileResponse> result = memberService.registerNewMember(details, registrar);
+
+        assertThat(result.newlyCreated()).isTrue();
+        ArgumentCaptor<Member> saved = ArgumentCaptor.forClass(Member.class);
+        verify(memberRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getIdempotencyKey()).isEqualTo("reg-2");
     }
 }

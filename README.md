@@ -331,7 +331,7 @@ Settings the credit union changes without a code change live in the `financial_s
 | `minFirstDeposit` | A member's first deposit must be at least this (GHS); can't be below `initialShareAmount` | 100.00 |
 | `withdrawalMinBalance` | Balance an account must keep after a withdrawal (GHS) | 20.00 |
 | `withdrawalDailyLimit` | Most that can be withdrawn from one account per day (GHS) | 10,000.00 |
-| `withdrawalFeeEnabled` | Whether the withdrawal fee is charged | true |
+| `withdrawalFeeEnabled` | Whether the withdrawal fee is charged. Starts off (V54): the credit union hasn't said whether it charges one, so a manager turns it on | false |
 | `withdrawalFeeType` | `FLAT` (GHS per withdrawal) or `PERCENTAGE` (of the amount withdrawn) | FLAT |
 | `withdrawalFeeValue` | GHS for `FLAT`; percent for `PERCENTAGE` (1.5 = 1.5%, at most 100). A percentage fee is rounded to 2 decimal places, half up | 2.00 |
 | `loanMinMembershipMonths` | A member must have been registered this many months before they can apply for a loan (V46) | 3 |
@@ -507,6 +507,7 @@ Migrations are in `src/main/resources/db/migration` and are never edited once ap
 | V51 | `service_status` (one row, seeded `ACTIVE`) and `used_service_status_command` (command IDs until expiry): service status set by Bynex Labs |
 | V52 | KYC reviewed by staff only: records still `PENDING` (waiting for the removed automated check) move to `MANUAL_REVIEW`; unsent KYC verification messages are deleted from `outbox_events` |
 | V53 | Optional `idempotency_key` (unique, at most 100 characters) on `member` and `loan_application`, for retries of registration and loan applications (2026-12-28) |
+| V54 | The withdrawal fee starts off (it was seeded on at GHS 2.00), only if the settings were never saved; the version moves (2026-12-28) |
 
 ## Status
 
@@ -585,3 +586,4 @@ A history, in the words of the time: the role ADMINISTRATOR is called MANAGER si
 - **Idempotent member registration and loan applications (2026-12-28, V53):** an optional `idempotencyKey` on `POST /api/v1/members` and `POST /api/v1/loan-applications`; a resend answers 200 with the first record instead of `MEMBER_PHONE_TAKEN` or `LOAN_APPLICATION_PENDING`.
 - **Branch and limited view on member details (2026-12-28):** `GET /api/v1/members/{memberId}` shows the branch; an agent opening another branch's member gets the name, phone, status, branch and accounts only, marked `limitedView: true`.
 - **Financial settings endpoints (2026-12-28):** `GET /api/v1/financial-settings` for managers and agents and `PUT` for managers, over the existing settings service; asked for by the desktop app.
+- **Withdrawal fee off until set (2026-12-28, V54):** the credit union decides whether withdrawals carry a fee; until a manager turns it on in the financial settings, none is charged.

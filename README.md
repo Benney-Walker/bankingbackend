@@ -29,7 +29,7 @@ Settings live in `src/main/resources/application.properties` as environment-vari
 | Database | `POSTGRES_URL`, `DB_USERNAME`, `POSTGRES_ROOT_PASSWORD` |
 | JWT | `JWT_SECRET`, `JWT_ACCESS_EXPIRATION` (default 600000, 10 minutes), `JWT_REFRESH_EXPIRATION` (default 86400000, 24 hours), in milliseconds; the same for all staff (owner decision 2026-11-23) |
 | RabbitMQ | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`, `RABBITMQ_VHOST` (the virtual host; on CloudAMQP, the instance's vhost, not `/`), `RABBITMQ_SSL` (`true` for TLS, as CloudAMQP's port 5671 needs; default `false`) |
-| Cloudflare R2 | `CLOUD_FLARE_ID`, `CLOUD_FLARE_ACCESS_KEY`, `CLOUD_FLARE_SECRET_KEY` |
+| Cloudflare R2 | `S3_ACCOUNT_ID`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET_NAME` (renamed from `CLOUD_FLARE_*` and `BUCKET_NAME` on 2026-12-28) |
 | Vynfy SMS | `VYNFY_SMS_URL`, `VYNFY_API_KEY`, `VYNFY_SENDER_ID` |
 | Outbox | `OUTBOX_RETRY_INTERVAL_MS` (optional, default `5000`): how often unsent RabbitMQ messages are retried |
 | Audit log | `AUDIT_RETENTION_CRON` (optional, default `0 15 4 * * *`, Africa/Accra): when entries older than 7 years are deleted |

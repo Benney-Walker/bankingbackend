@@ -53,9 +53,10 @@ jobs:
       # At least 32 bytes, as HMAC-SHA256 requires; a test value, not a real secret.
       JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else-0123456789abcdef
       JWT_RESET_EXPIRATION: '600000'
-      CLOUD_FLARE_ID: ci
-      CLOUD_FLARE_ACCESS_KEY: ci
-      CLOUD_FLARE_SECRET_KEY: ci
+      S3_ACCOUNT_ID: ci
+      S3_ACCESS_KEY: ci
+      S3_SECRET_KEY: ci
+      S3_BUCKET_NAME: ci
       PUBLIC_URL: https://example.invalid
       VYNFY_SMS_URL: https://example.invalid
       VYNFY_API_KEY: ci

@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Guards the actuator and API-docs settings (roadmap 9.x), so a later edit can't quietly expose
- * internal endpoints. Access itself (ADMINISTRATOR only for /actuator/**) is set in SecurityConfig.
+ * internal endpoints. Access itself (MANAGER only for /actuator/**) is set in SecurityConfig.
  */
 class ActuatorAndApiDocsSettingsTest {
 

@@ -119,7 +119,7 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<Map<String, Object>> response = handler.handleLocked(request);
 
         assertStandardBody(response, 403, "Forbidden",
-                "This account is locked after 5 wrong passwords. Ask an administrator to unlock it");
+                "This account is locked after 5 wrong passwords. Ask a manager to unlock it");
         assertThat(response.getBody().get("code")).isEqualTo("ACCOUNT_LOCKED");
     }
 

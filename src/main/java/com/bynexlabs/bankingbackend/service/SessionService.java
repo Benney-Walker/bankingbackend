@@ -206,7 +206,7 @@ public class SessionService {
         if (!locked.getRegisteredDeviceId().equals(device)) {
             throw new ForbiddenException(ErrorCode.OTHER_PHONE_REGISTERED,
                     "This account is registered to another phone. "
-                    + "Ask your branch's agent or an administrator to release it");
+                    + "Ask your branch's agent or a manager to release it");
         }
     }
 

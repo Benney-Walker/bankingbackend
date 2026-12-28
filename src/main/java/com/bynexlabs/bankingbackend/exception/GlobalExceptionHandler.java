@@ -89,7 +89,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(LockedException.class)
     public ResponseEntity<Map<String, Object>> handleLocked(HttpServletRequest request) {
         return error(HttpStatus.FORBIDDEN, "This account is locked after " + LOCK_AFTER
-                + " wrong passwords. Ask an administrator to unlock it", request, ErrorCode.ACCOUNT_LOCKED);
+                + " wrong passwords. Ask a manager to unlock it", request, ErrorCode.ACCOUNT_LOCKED);
     }
 
     // @PreAuthorize denials are thrown inside the controller call, so they arrive here rather than

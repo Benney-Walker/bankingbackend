@@ -6,6 +6,9 @@ import com.bynexlabs.bankingbackend.DTO.member.MemberProfileResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateProposalResponse;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateRequest;
 import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateStatusRequest;
+import com.bynexlabs.bankingbackend.DTO.settings.FinancialSettingsResponse;
+import com.bynexlabs.bankingbackend.DTO.settings.FinancialSettingsUpdateRequest;
+import com.bynexlabs.bankingbackend.service.FinancialSettingsService;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
 import com.bynexlabs.bankingbackend.constant.ApplicationStatus;
 import com.bynexlabs.bankingbackend.constant.AuditAction;
@@ -32,8 +35,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Manager-only office endpoints (SecurityConfig): member changes and their review, the audit log
- * and the general ledger.
+ * Manager-only office endpoints (SecurityConfig): member changes and their review, the audit log,
+ * the general ledger, and changing the financial settings. Reading the settings is open to agents
+ * too, for the counter's fee and first-deposit rules.
  */
 @RequiredArgsConstructor
 @RestController
@@ -49,6 +53,8 @@ public class AdminController {
     private final AuditLogService auditLogService;
 
     private final PostingService postingService;
+
+    private final FinancialSettingsService financialSettingsService;
 
     /** Proposed member updates by status (default PENDING), newest first. */
     @GetMapping("/member-update-requests")
@@ -103,5 +109,20 @@ public class AdminController {
     @GetMapping("/ledger/trial-balance")
     public TrialBalanceResponse trialBalance() {
         return postingService.trialBalance();
+    }
+
+    /** The current fees and limits, with the version a change must send back (owner, 2026-12-28). */
+    @GetMapping("/financial-settings")
+    public FinancialSettingsResponse financialSettings() {
+        return financialSettingsService.getSettings();
+    }
+
+    /**
+     * Replaces every setting; managers only. A version that no longer matches is 409
+     * SETTINGS_CHANGED, so two managers can't overwrite each other's change unseen.
+     */
+    @PutMapping("/financial-settings")
+    public FinancialSettingsResponse updateFinancialSettings(@Valid @RequestBody FinancialSettingsUpdateRequest request) {
+        return financialSettingsService.updateSettings(request, staffProvider.getStaff().getStaffId());
     }
 }

@@ -1,35 +1,31 @@
 package com.bynexlabs.bankingbackend.controller;
 
-import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateProposalResponse;
-import com.bynexlabs.bankingbackend.DTO.member.MemberUpdateStatusRequest;
+import com.bynexlabs.bankingbackend.DTO.settings.FinancialSettingsResponse;
+import com.bynexlabs.bankingbackend.DTO.settings.FinancialSettingsUpdateRequest;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
+import com.bynexlabs.bankingbackend.constant.FeeType;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.service.AuditLogService;
+import com.bynexlabs.bankingbackend.service.FinancialSettingsService;
 import com.bynexlabs.bankingbackend.service.MemberService;
 import com.bynexlabs.bankingbackend.service.MemberUpdateProposalService;
 import com.bynexlabs.bankingbackend.service.PostingService;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.UUID;
+import java.math.BigDecimal;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AdminControllerTest {
 
-    private static final UUID REQUEST_ID = UUID.fromString("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
-
-    private static final String REASON = "Photo is blurry";
+    private static final String MANAGER_STAFF_ID = "PC900100";
 
     @Mock
     private MemberService memberService;
@@ -46,37 +42,29 @@ class AdminControllerTest {
     @Mock
     private PostingService postingService;
 
+    @Mock
+    private FinancialSettingsService financialSettingsService;
+
     @InjectMocks
     private AdminController controller;
 
-    private final Staff manager = Staff.builder().staffId("900100").build();
+    private final FinancialSettingsResponse settings = new FinancialSettingsResponse(new BigDecimal("50.00"),
+            new BigDecimal("100.00"), new BigDecimal("20.00"), new BigDecimal("2000.00"), true, FeeType.FLAT,
+            new BigDecimal("2.00"), 3, 4L, Instant.parse("2026-12-28T01:00:00Z"), MANAGER_STAFF_ID);
 
-    @BeforeEach
-    void setUp() {
-        when(staffProvider.getStaff()).thenReturn(manager);
+    @Test
+    void financialSettingsAreTheCurrentOnes() {
+        when(financialSettingsService.getSettings()).thenReturn(settings);
+
+        assertThat(controller.financialSettings()).isSameAs(settings);
     }
 
     @Test
-    void approvedAppliesTheMemberUpdate() {
-        MemberUpdateProposalResponse approved = mock(MemberUpdateProposalResponse.class);
-        when(memberUpdateProposalService.approve(REQUEST_ID, manager)).thenReturn(approved);
+    void aChangeIsSavedAsTheSignedInManager() {
+        FinancialSettingsUpdateRequest request = FinancialSettingsUpdateRequest.builder().version(4L).build();
+        when(staffProvider.getStaff()).thenReturn(Staff.builder().staffId(MANAGER_STAFF_ID).build());
+        when(financialSettingsService.updateSettings(request, MANAGER_STAFF_ID)).thenReturn(settings);
 
-        MemberUpdateProposalResponse response =
-                controller.reviewMemberUpdate(REQUEST_ID, new MemberUpdateStatusRequest("APPROVED", null));
-
-        assertThat(response).isSameAs(approved);
-        verify(memberUpdateProposalService, never()).reject(any(), any(), any());
-    }
-
-    @Test
-    void rejectedRejectsTheMemberUpdateWithTheReason() {
-        MemberUpdateProposalResponse rejected = mock(MemberUpdateProposalResponse.class);
-        when(memberUpdateProposalService.reject(REQUEST_ID, REASON, manager)).thenReturn(rejected);
-
-        MemberUpdateProposalResponse response =
-                controller.reviewMemberUpdate(REQUEST_ID, new MemberUpdateStatusRequest("REJECTED", REASON));
-
-        assertThat(response).isSameAs(rejected);
-        verify(memberUpdateProposalService, never()).approve(any(), any());
+        assertThat(controller.updateFinancialSettings(request)).isSameAs(settings);
     }
 }

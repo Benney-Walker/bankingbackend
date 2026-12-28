@@ -50,13 +50,15 @@ public class MemberController {
 
     /**
      * Search members of every branch by part of a name, part of a phone number, or an exact
-     * account number. For another branch's member an agent doesn't see the phone number.
+     * account number, or only one branch's members with branchId (agents: their own branch only;
+     * another branchId is 403). For another branch's member an agent doesn't see the phone number.
      */
     @GetMapping("/members/search")
     public PagedModel<MemberSummaryResponse> searchMembers(@RequestParam(required = false) String query,
+                                                           @RequestParam(required = false) UUID branchId,
                                                            @RequestParam(defaultValue = "0") int page,
                                                            @RequestParam(defaultValue = "20") int size) {
-        return memberService.searchMembers(query, page, size, staffProvider.getStaff(),
+        return memberService.searchMembers(query, branchId, page, size, staffProvider.getStaff(),
                 staffProvider.hasRole(Roles.MANAGER));
     }
 

@@ -125,37 +125,29 @@ public class MemberService {
      * phone number. A query is required: listing members belongs with member visibility (#4).
      */
     @Transactional(readOnly = true)
-    public PagedModel<MemberSummaryResponse> searchMembers(String query, int page, int size, Staff viewer,
-                                                           boolean viewerIsAdmin) {
+    public PagedModel<MemberSummaryResponse> searchMembers(String query, UUID branchId, int page, int size,
+                                                           Staff viewer, boolean viewerIsAdmin) {
         if (query == null || query.isBlank()) {
             throw new BadRequestException(ErrorCode.SEARCH_QUERY_REQUIRED,
                     "Enter a name, phone number or account number to search");
         }
-        Page<Member> members = memberRepository.search(query.trim(),
-                pageRequest(page, size, Sort.by("lastName", "firstName")));
+        if (branchId != null && !viewerIsAdmin) {
+            requireOwnBranch(branchId, viewer, "You can only search members of your own branch");
+        }
+        PageRequest pageRequest = pageRequest(page, size, Sort.by("lastName", "firstName"));
+        Page<Member> members = branchId == null ? memberRepository.search(query.trim(), pageRequest)
+                : memberRepository.searchInBranch(query.trim(), branchId, pageRequest);
         UUID viewerBranchId = viewer.getBranch() == null ? null : viewer.getBranch().getId();
         return summaries(members, member -> viewerIsAdmin || (viewerBranchId != null && member.getBranch() != null
                 && viewerBranchId.equals(member.getBranch().getId())));
     }
 
-    /**
-     * The member list (owner decisions 2026-11-23, increment #4): administrators see every
-     * branch and may narrow to one; agents see only their own branch (asking for another branch
-     * is 403). Optional membership-status filter; newest registrations first. Rows are the same as
-     * search rows, phone included, since every row is visible to the viewer's branch or an admin.
-     */
     @Transactional(readOnly = true)
     public PagedModel<MemberSummaryResponse> listMembers(MembershipStatus status, UUID branchId, int page, int size,
                                                          Staff viewer, boolean viewerIsAdmin) {
         UUID branch = branchId;
         if (!viewerIsAdmin) {
-            if (viewer.getBranch() == null) {
-                throw new ForbiddenException(ErrorCode.NO_BRANCH_ASSIGNED, "You are not assigned to a branch");
-            }
-            if (branchId != null && !branchId.equals(viewer.getBranch().getId())) {
-                throw new ForbiddenException(ErrorCode.OTHER_BRANCH_NOT_ALLOWED,
-                        "You can only list members of your own branch");
-            }
+            requireOwnBranch(branchId, viewer, "You can only list members of your own branch");
             branch = viewer.getBranch().getId();
         }
         PageRequest pageRequest = pageRequest(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
@@ -168,6 +160,16 @@ public class MemberService {
                     : memberRepository.findByBranch_IdAndMembershipStatus(branch, status, pageRequest);
         }
         return summaries(members, member -> true);
+    }
+
+    // An agent works in their own branch: no branch assigned, or another branch asked for, is refused.
+    private static void requireOwnBranch(UUID branchId, Staff viewer, String otherBranchMessage) {
+        if (viewer.getBranch() == null) {
+            throw new ForbiddenException(ErrorCode.NO_BRANCH_ASSIGNED, "You are not assigned to a branch");
+        }
+        if (branchId != null && !branchId.equals(viewer.getBranch().getId())) {
+            throw new ForbiddenException(ErrorCode.OTHER_BRANCH_NOT_ALLOWED, otherBranchMessage);
+        }
     }
 
     // Search and list rows, with each page's accounts loaded in one query.

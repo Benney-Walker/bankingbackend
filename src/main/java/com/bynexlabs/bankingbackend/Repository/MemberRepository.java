@@ -38,4 +38,17 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
                or exists (select 1 from MemberAccount a where a.member = m and a.accountNumber = :query)
             """)
     Page<Member> search(@Param("query") String query, Pageable pageable);
+
+    // The same search, inside one branch.
+    @Query("""
+            select m from Member m
+            where m.branch.id = :branchId
+              and (lower(m.firstName) like lower(concat('%', :query, '%'))
+               or lower(m.middleName) like lower(concat('%', :query, '%'))
+               or lower(m.lastName) like lower(concat('%', :query, '%'))
+               or lower(concat(m.firstName, ' ', m.lastName)) like lower(concat('%', :query, '%'))
+               or m.phoneNumber like concat('%', :query, '%')
+               or exists (select 1 from MemberAccount a where a.member = m and a.accountNumber = :query))
+            """)
+    Page<Member> searchInBranch(@Param("query") String query, @Param("branchId") UUID branchId, Pageable pageable);
 }

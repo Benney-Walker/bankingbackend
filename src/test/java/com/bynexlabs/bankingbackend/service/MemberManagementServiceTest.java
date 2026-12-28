@@ -199,7 +199,7 @@ class MemberManagementServiceTest {
         Member member = memberAt(tarkwa);
         searchFinds("ama", member, accountOf(member, "1004312346", AccountType.SAVINGS));
 
-        MemberSummaryResponse row = memberService.searchMembers(" ama ", 0, 20, staffAt(tarkwa), false)
+        MemberSummaryResponse row = memberService.searchMembers(" ama ", null, 0, 20, staffAt(tarkwa), false)
                 .getContent().get(0);
 
         assertThat(row.getFirstName()).isEqualTo("Ama");
@@ -215,7 +215,7 @@ class MemberManagementServiceTest {
         Member member = memberAt(tarkwa);
         searchFinds("0241", member);
 
-        assertThat(memberService.searchMembers("0241", 0, 20, staffAt(tarkwa), false).getContent().get(0)
+        assertThat(memberService.searchMembers("0241", null, 0, 20, staffAt(tarkwa), false).getContent().get(0)
                 .getPhoneNumber()).isEqualTo("0241234567");
     }
 
@@ -225,7 +225,7 @@ class MemberManagementServiceTest {
         Member member = memberAt(tarkwa);
         searchFinds("1004312346", member, accountOf(member, "1004312346", AccountType.SAVINGS));
 
-        MemberSummaryResponse row = memberService.searchMembers("1004312346", 0, 20, staffAt(takoradi), false)
+        MemberSummaryResponse row = memberService.searchMembers("1004312346", null, 0, 20, staffAt(takoradi), false)
                 .getContent().get(0);
 
         assertThat(row.getPhoneNumber()).isNull();
@@ -238,13 +238,13 @@ class MemberManagementServiceTest {
         Member member = memberAt(tarkwa);
         searchFinds("ama", member);
 
-        assertThat(memberService.searchMembers("ama", 0, 20, staffAt(takoradi), true).getContent().get(0)
+        assertThat(memberService.searchMembers("ama", null, 0, 20, staffAt(takoradi), true).getContent().get(0)
                 .getPhoneNumber()).isEqualTo("0241234567");
     }
 
     @Test
     void searchNeedsAQuery() {
-        assertThatThrownBy(() -> memberService.searchMembers("  ", 0, 20, staffAt(tarkwa), false))
+        assertThatThrownBy(() -> memberService.searchMembers("  ", null, 0, 20, staffAt(tarkwa), false))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Enter a name, phone number or account number to search");
         verifyNoInteractions(memberRepository);
@@ -252,8 +252,52 @@ class MemberManagementServiceTest {
 
     @Test
     void pageSizeIsCapped() {
-        assertThatThrownBy(() -> memberService.searchMembers("ama", 0, 101, staffAt(tarkwa), false))
+        assertThatThrownBy(() -> memberService.searchMembers("ama", null, 0, 101, staffAt(tarkwa), false))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    // --- search inside one branch (owner decision 2026-12-28) --------------------------------
+
+    private static final Sort BY_NAME = Sort.by("lastName", "firstName");
+
+    @Test
+    void managerSearchesInsideAnyBranch() {
+        Member member = memberAt(tarkwa);
+        when(memberRepository.searchInBranch("ama", tarkwa.getId(), PageRequest.of(0, 20, BY_NAME)))
+                .thenReturn(new PageImpl<>(List.of(member)));
+
+        MemberSummaryResponse row = memberService.searchMembers("ama", tarkwa.getId(), 0, 20, staffAt(takoradi), true)
+                .getContent().get(0);
+
+        assertThat(row.getBranchId()).isEqualTo(tarkwa.getId());
+        assertThat(row.getPhoneNumber()).isEqualTo("0241234567");
+        verify(memberRepository, never()).search(any(), any(Pageable.class));
+    }
+
+    @Test
+    void agentSearchesInsideTheirOwnBranch() {
+        Member member = memberAt(tarkwa);
+        when(memberRepository.searchInBranch("0241", tarkwa.getId(), PageRequest.of(0, 20, BY_NAME)))
+                .thenReturn(new PageImpl<>(List.of(member)));
+
+        assertThat(memberService.searchMembers("0241", tarkwa.getId(), 0, 20, staffAt(tarkwa), false).getContent()
+                .get(0).getPhoneNumber()).isEqualTo("0241234567");
+    }
+
+    @Test
+    void agentCantSearchInsideAnotherBranch() {
+        assertThatThrownBy(() -> memberService.searchMembers("ama", takoradi.getId(), 0, 20, staffAt(tarkwa), false))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("You can only search members of your own branch");
+        verifyNoInteractions(memberRepository);
+    }
+
+    @Test
+    void agentWithoutABranchCantSearchInsideOne() {
+        assertThatThrownBy(() -> memberService.searchMembers("ama", tarkwa.getId(), 0, 20, staffAt(null), false))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("You are not assigned to a branch");
+        verifyNoInteractions(memberRepository);
     }
 
     // --- member list (owner decisions 2026-11-23, increment #4) -----------------------------

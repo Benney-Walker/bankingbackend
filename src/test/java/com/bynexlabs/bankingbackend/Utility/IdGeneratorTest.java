@@ -30,12 +30,12 @@ class IdGeneratorTest {
     }
 
     @Test
-    void firstStaffIdStartsAt900100AndCreatesTheCounter() {
+    void firstStaffIdIsPc900100AndCreatesTheCounter() {
         when(idEntityRepo.findByIdType(Id_Type.STAFF_ID)).thenReturn(Optional.empty());
 
         String staffId = idGenerator.generateId(Id_Type.STAFF_ID);
 
-        assertThat(staffId).isEqualTo("900100");
+        assertThat(staffId).isEqualTo("PC900100");
         ArgumentCaptor<IdEntity> saved = ArgumentCaptor.forClass(IdEntity.class);
         verify(idEntityRepo).save(saved.capture());
         assertThat(saved.getValue().getIdType()).isEqualTo(Id_Type.STAFF_ID);
@@ -49,7 +49,7 @@ class IdGeneratorTest {
 
         String staffId = idGenerator.generateId(Id_Type.STAFF_ID);
 
-        assertThat(staffId).isEqualTo("900137");
+        assertThat(staffId).isEqualTo("PC900137");
         assertThat(existing.getIdCode()).isEqualTo(900138L);
         verify(idEntityRepo).save(existing);
     }

@@ -48,6 +48,8 @@ jobs:
       RABBITMQ_PORT: '5672'
       RABBITMQ_USERNAME: guest
       RABBITMQ_PASSWORD: guest
+      RABBITMQ_VHOST: /
+      PROVISIONING_API_KEY: ''
       # At least 32 bytes, as HMAC-SHA256 requires; a test value, not a real secret.
       JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else-0123456789abcdef
       JWT_RESET_EXPIRATION: '600000'

@@ -108,7 +108,7 @@ class MemberManagementServiceTest {
         when(memberAccountRepo.findByMember_Id(memberId)).thenReturn(List.of(
                 account("1004212345", AccountType.SHARES), account("1004312346", AccountType.SAVINGS)));
 
-        MemberProfileResponse profile = memberService.getMemberProfile(memberId);
+        MemberProfileResponse profile = memberService.getMemberProfile(memberId, staffAt(tarkwa), true);
 
         assertThat(profile.getOccupation()).isEqualTo("Trader");
         assertThat(profile.getAccounts())
@@ -123,9 +123,53 @@ class MemberManagementServiceTest {
     void unknownMemberIsNotFound() {
         when(memberRepository.findById(memberId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> memberService.getMemberProfile(memberId))
+        assertThatThrownBy(() -> memberService.getMemberProfile(memberId, staffAt(tarkwa), true))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Member not found");
+    }
+
+    // --- branch and limited view on member details (owner, 2026-12-28) ---------------------
+
+    @Test
+    void agentSeesTheirOwnBranchsMemberInFull() {
+        when(memberRepository.findById(memberId)).thenReturn(Optional.of(memberAt(tarkwa)));
+        when(memberAccountRepo.findByMember_Id(memberId)).thenReturn(List.of());
+
+        MemberProfileResponse profile = memberService.getMemberProfile(memberId, staffAt(tarkwa), false);
+
+        assertThat(profile.isLimitedView()).isFalse();
+        assertThat(profile.getBranchId()).isEqualTo(tarkwa.getId());
+        assertThat(profile.getBranchName()).isEqualTo("Tarkwa");
+        assertThat(profile.getOccupation()).isEqualTo("Trader");
+    }
+
+    @Test
+    void agentSeesOnlyNamePhoneAndAccountsOfAnotherBranchsMember() {
+        when(memberRepository.findById(memberId)).thenReturn(Optional.of(memberAt(tarkwa)));
+        when(memberAccountRepo.findByMember_Id(memberId)).thenReturn(List.of(account("1004312346", AccountType.SAVINGS)));
+
+        MemberProfileResponse profile = memberService.getMemberProfile(memberId, staffAt(takoradi), false);
+
+        assertThat(profile.isLimitedView()).isTrue();
+        assertThat(profile.getFirstName()).isEqualTo("Ama");
+        assertThat(profile.getPhoneNumber()).isEqualTo("0241234567");
+        assertThat(profile.getAccounts()).hasSize(1);
+        assertThat(profile.getBranchName()).isEqualTo("Tarkwa");
+        assertThat(profile.getDateOfBirth()).isNull();
+        assertThat(profile.getResidentialAddress()).isNull();
+        assertThat(profile.getOccupation()).isNull();
+        assertThat(profile.getRegisteredByStaffId()).isNull();
+    }
+
+    @Test
+    void managerSeesAnyBranchsMemberInFull() {
+        when(memberRepository.findById(memberId)).thenReturn(Optional.of(memberAt(tarkwa)));
+        when(memberAccountRepo.findByMember_Id(memberId)).thenReturn(List.of());
+
+        MemberProfileResponse profile = memberService.getMemberProfile(memberId, staffAt(takoradi), true);
+
+        assertThat(profile.isLimitedView()).isFalse();
+        assertThat(profile.getDateOfBirth()).isEqualTo(LocalDate.of(1990, 5, 14));
     }
 
     @Test

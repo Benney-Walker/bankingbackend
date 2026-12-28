@@ -227,9 +227,16 @@ public class MemberService {
     }
 
     @Transactional(readOnly = true)
-    public MemberProfileResponse getMemberProfile(UUID memberId) {
+    public MemberProfileResponse getMemberProfile(UUID memberId, Staff viewer, boolean viewerIsAdmin) {
         Member member = findMemberOrThrow(memberId);
-        return MemberProfileResponse.from(member, memberAccountRepo.findByMember_Id(memberId));
+        List<MemberAccount> accounts = memberAccountRepo.findByMember_Id(memberId);
+        return viewerIsAdmin || isInViewersBranch(member, viewer) ? MemberProfileResponse.from(member, accounts)
+                : MemberProfileResponse.limitedFrom(member, accounts);
+    }
+
+    private static boolean isInViewersBranch(Member member, Staff viewer) {
+        return viewer.getBranch() != null && member.getBranch() != null
+                && viewer.getBranch().getId().equals(member.getBranch().getId());
     }
 
     @Transactional

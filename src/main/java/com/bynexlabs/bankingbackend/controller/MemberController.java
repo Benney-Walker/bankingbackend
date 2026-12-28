@@ -97,7 +97,7 @@ public class MemberController {
 
     @GetMapping("/members/{memberId}")
     public MemberProfileResponse getMember(@PathVariable UUID memberId) {
-        return memberService.getMemberProfile(memberId);
+        return memberService.getMemberProfile(memberId, staffProvider.getStaff(), staffProvider.hasRole(Roles.MANAGER));
     }
 
     @PostMapping("/members")

@@ -32,6 +32,13 @@ public class MemberProfileResponse {
     private String residentialAddress;
     private String occupation;
     private MembershipStatus membershipStatus;
+    // Null only for a member saved without one (none can be registered without a branch).
+    private UUID branchId;
+    private String branchName;
+    // True when an agent opens another branch's member (owner, 2026-12-28): only the name, phone,
+    // status, branch and accounts are filled in; date of birth, address, occupation and
+    // registered-by are null.
+    private boolean limitedView;
     // Staff ID of whoever registered the member; null for members registered before V20.
     private String registeredByStaffId;
     private LocalDateTime createdAt;
@@ -49,6 +56,8 @@ public class MemberProfileResponse {
                 .residentialAddress(member.getResidentialAddress())
                 .occupation(member.getOccupation())
                 .membershipStatus(member.getMembershipStatus())
+                .branchId(member.getBranch() == null ? null : member.getBranch().getId())
+                .branchName(member.getBranch() == null ? null : member.getBranch().getName())
                 .registeredByStaffId(member.getRegisteredBy() == null ? null : member.getRegisteredBy().getStaffId())
                 .createdAt(member.getCreatedAt())
                 .updatedAt(member.getUpdatedAt())
@@ -56,5 +65,16 @@ public class MemberProfileResponse {
                         .map(a -> new MemberAccountSummary(a.getAccountNumber(), a.getAccountType(), a.getStatus()))
                         .toList())
                 .build();
+    }
+
+    /** What an agent sees of another branch's member: see limitedView. */
+    public static MemberProfileResponse limitedFrom(Member member, List<MemberAccount> accounts) {
+        MemberProfileResponse profile = from(member, accounts);
+        profile.setDateOfBirth(null);
+        profile.setResidentialAddress(null);
+        profile.setOccupation(null);
+        profile.setRegisteredByStaffId(null);
+        profile.setLimitedView(true);
+        return profile;
     }
 }

@@ -272,7 +272,7 @@ Collectors are staff accounts (owner decision 2026-11-14): a row in `staffs` wit
 
 ## Actuator and API docs
 
-- **Actuator:** only `/actuator/health` and `/actuator/info` are exposed. `/actuator/health` answers without a token with the status only (UP/DOWN), for the host's health check (owner, 2026-11-24); details (database, RabbitMQ, disk) only with a MANAGER token (`management.endpoint.health.roles=MANAGER`; it said ADMINISTRATOR until 2026-12-28, so nobody saw details). `/actuator/info` needs a MANAGER token (401 without, 403 for other roles). Every other actuator endpoint (env, beans, configprops, heapdump, …) is off.
+- **Actuator:** only `/actuator/health` and `/actuator/info` are exposed. `/actuator/health` answers without a token with the status only (UP/DOWN), for the host's health check (owner, 2026-11-24); details (database, RabbitMQ, disk) only with a MANAGER token (`management.endpoint.health.roles`). `/actuator/info` needs a MANAGER token (401 without, 403 for other roles). Every other actuator endpoint (env, beans, configprops, heapdump, …) is off.
 - **API docs:** set `API_DOCS_ENABLED=true` to serve the OpenAPI description at `/v3/api-docs` and Swagger UI at `/swagger-ui.html`. Off by default. When on, these pages are public, so keep it off in production. In Swagger UI, use **Authorize** with an access token from login to try endpoints.
 
 ## Collector recording
@@ -579,5 +579,5 @@ A history, in the words of the time: the role ADMINISTRATOR is called MANAGER si
 - **Create and change answers (2026-12-24, PR #33, not merged yet):** 201 with `Location` on creates and 200 on a resend; 200 with the changed record on changes; six read-one endpoints as `Location` targets.
 - **Search inside one branch (2026-12-28):** `GET /api/v1/members/search` takes an optional `branchId`, with the same rule as the member list (Managers any branch, Agents only their own); asked for by the desktop app. The check now sets `RABBITMQ_VHOST` and `PROVISIONING_API_KEY` itself, and the staff ID tests expect the `PC` prefix.
 - **Staff changes for managers only (2026-12-28):** `PUT /api/v1/staff/{staffId}`, `PUT …/roles` and `PATCH …/status` answer 403 `ACCESS_DENIED` to agents; agents still read their branch's staff and release collectors' phones.
-- **Old role name (2026-12-28):** the locked-account and phone-release messages say "a manager"; health details are shown to `MANAGER` (the setting still named `ADMINISTRATOR`).
+- **Old role name (2026-12-28):** the locked-account and phone-release messages say "a manager".
 - **Idempotent member registration and loan applications (2026-12-28, V53):** an optional `idempotencyKey` on `POST /api/v1/members` and `POST /api/v1/loan-applications`; a resend answers 200 with the first record instead of `MEMBER_PHONE_TAKEN` or `LOAN_APPLICATION_PENDING`.

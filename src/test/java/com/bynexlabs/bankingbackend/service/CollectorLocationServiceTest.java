@@ -182,6 +182,23 @@ class CollectorLocationServiceTest {
         assertThat(trail.get(1).payment().amount()).isEqualByComparingTo("20");
     }
 
+    // Live on 2026-12-28: a day with only regular points answered 500 (Map.of().get(null)).
+    @Test
+    void trailWithoutAnyPaymentShowsThePoints() {
+        when(staffRepo.findByStaffId("900110")).thenReturn(Optional.of(collector));
+        LocalDate day = LocalDate.of(2026, 11, 23);
+        when(locationRepo.findByCollectorIdAndRecordedAtGreaterThanEqualAndRecordedAtLessThanOrderByRecordedAtAsc(
+                collector.getId(), day.atStartOfDay(), day.plusDays(1).atStartOfDay())).thenReturn(List.of(
+                stored(LocationTrigger.EVERY_5_MIN, null, NOW.minusMinutes(10)),
+                stored(LocationTrigger.EVERY_5_MIN, null, NOW.minusMinutes(5))));
+
+        List<LocationPointResponse> trail = service.trail("900110", day, agent, false);
+
+        assertThat(trail).hasSize(2);
+        assertThat(trail).allSatisfy(point -> assertThat(point.payment()).isNull());
+        verifyNoInteractions(transactionRepo);
+    }
+
     @Test
     void agentCantSeeAnotherBranchsCollector() {
         when(staffRepo.findByStaffId("900110")).thenReturn(Optional.of(collector));

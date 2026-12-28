@@ -128,7 +128,13 @@ public class CollectorLocationService {
 
         return points.stream().map(point -> new LocationPointResponse(point.getLatitude(), point.getLongitude(),
                 point.getAccuracyMeters(), point.getBatteryPercent(), point.getTrigger(), point.getRecordedAt(),
-                point.getReceivedAt(), payment(payments.get(point.getPaymentIdempotencyKey())))).toList();
+                point.getReceivedAt(), payment(paymentAt(point, payments)))).toList();
+    }
+
+    // Map.of() (the day had no payments) refuses a null key, and most points carry none.
+    private static Transaction paymentAt(CollectorLocation point, Map<String, Transaction> payments) {
+        String key = point.getPaymentIdempotencyKey();
+        return key == null ? null : payments.get(key);
     }
 
     /** Daily housekeeping: points are kept 90 days after they were taken. */

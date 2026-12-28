@@ -107,7 +107,7 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | `/api/v1/provisioning/**` | Public, but needs the provisioning API key or a signed service-status command |
 | `/actuator/**` (except `/actuator/health`, public) | MANAGER |
 | `/api/v1/collectors/me/**` | COLLECTOR |
-| `POST /api/v1/branches`, `POST /api/v1/staff`, `DELETE /api/v1/staff/*/lock`, `PUT /api/v1/members/*`, `/api/v1/member-update-requests/**`, `POST`/`PUT /api/v1/loan-products…`, `PATCH /api/v1/loan-applications/*/status`, `/api/v1/audit-log-entries`, `/api/v1/ledger/**` | MANAGER |
+| `POST /api/v1/branches`, `POST /api/v1/staff`, `PUT /api/v1/staff/*`, `PUT /api/v1/staff/*/roles`, `PATCH /api/v1/staff/*/status`, `DELETE /api/v1/staff/*/lock`, `PUT /api/v1/members/*`, `/api/v1/member-update-requests/**`, `POST`/`PUT /api/v1/loan-products…`, `PATCH /api/v1/loan-applications/*/status`, `/api/v1/audit-log-entries`, `/api/v1/ledger/**` | MANAGER |
 | everything else under `/api/v1/**` | MANAGER, AGENT |
 | anything else | any logged-in staff member |
 
@@ -134,13 +134,13 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | POST | `/api/v1/branches` | MANAGER. Body `{ "name", "location" }` (each at most 255 characters, trimmed). Returns 201 `{ "id", "name" }` with `Location`. A name already used, in any case → 409. Audited (`BRANCH_CREATED`). Owner decision 2026-12-04 |
 | POST | `/api/v1/provisioning/setup` | The company backend only, with `X-Provisioning-Key` and `X-Job-Key`. Sets up the first manager and main branch once. See "First manager" |
 | GET | `/api/v1/branches/{branchId}` | MANAGER and AGENT. One branch `{ "id", "name" }`; unknown → 404 `BRANCH_NOT_FOUND` |
-| GET | `/api/v1/staff` | Staff list: an agent sees their own branch's staff, an manager everyone. Not paginated yet |
+| GET | `/api/v1/staff` | Staff list: an agent sees their own branch's staff, a manager everyone. Not paginated yet |
 | GET | `/api/v1/staff/me` | The signed-in staff member's own profile, same fields as staff details including `branchId` and `branchName`. MANAGER and AGENT; collectors → 403 |
 | DELETE | `/api/v1/collectors/{staffId}/device` | Releases a collector's registered phone and signs them out everywhere; their next sign-in registers the new phone. Agents: own branch's collectors (403 otherwise); managers all. No phone registered → 409. Returns 200 with the collector's staff record (no `deviceRegisteredAt`) |
 | GET | `/api/v1/staff/{staffId}` | One staff member (404 if unknown) |
-| PUT | `/api/v1/staff/{staffId}` | Replace profile fields: `firstName`, `middleName` (optional), `lastName`, `dateOfBirth` (yyyy-MM-dd), `phoneNumber`, `email`, `residentialAddress` |
-| PUT | `/api/v1/staff/{staffId}/roles` | Body `{ "roles": ["AGENT", …] }`, the complete new role set; takes effect on the staff member's next request |
-| PATCH | `/api/v1/staff/{staffId}/status` | Body `{ "status": "INACTIVE" }` blocks API access immediately; `{ "status": "ACTIVE" }` reactivates. Other values → 400 |
+| PUT | `/api/v1/staff/{staffId}` | MANAGER only (since 2026-12-28). Replace profile fields: `firstName`, `middleName` (optional), `lastName`, `dateOfBirth` (yyyy-MM-dd), `phoneNumber`, `email`, `residentialAddress` |
+| PUT | `/api/v1/staff/{staffId}/roles` | MANAGER only (since 2026-12-28). Body `{ "roles": ["AGENT", …] }`, the complete new role set; takes effect on the staff member's next request |
+| PATCH | `/api/v1/staff/{staffId}/status` | MANAGER only (since 2026-12-28). Body `{ "status": "INACTIVE" }` blocks API access immediately; `{ "status": "ACTIVE" }` reactivates. Other values → 400 |
 | GET | `/api/v1/members/search?query=&branchId=&page=0&size=20` | Search members of **every branch** by part of a name, part of a phone number, or an exact account number (owner decisions 2026-11-23); with `branchId`, only that branch's members (2026-12-28): Managers any branch, Agents only their own (another branch → 403 `OTHER_BRANCH_NOT_ALLOWED`; an Agent with no branch → 403 `NO_BRANCH_ASSIGNED`). Each row: `memberId`, names, `branchId`, `branchName`, `membershipStatus`, `accounts` (number, type, status; no balances) and `phoneNumber`, which is null for an agent looking at another branch's member. A query is required (400); page size at most 100; sorted by last name |
 | GET | `/api/v1/members?status=&branchId=&page=0&size=20` | Member list, newest first (owner decisions 2026-11-23). Managers: every branch, or one with `branchId`. Agents: their own branch only (another `branchId` → 403). Optional `status` (`PENDING`, `ACTIVE`…). Same rows as search, phone included; page size at most 100 |
 | GET | `/api/v1/members/{memberId}` | Member details, `registeredByStaffId` and `accounts` (`accountNumber`, `accountType`, `status`; no balances) |
@@ -577,3 +577,4 @@ A history, in the words of the time: the role ADMINISTRATOR is called MANAGER si
 - **Build check and structure (2026-12-23, PRs #24–#32, not merged yet):** the GitHub Actions check; the `CollectorPaymentType` compile error and 11 stale tests fixed; three faults that stopped the app from starting at all (two column types, a bean cycle) fixed; 22 class files folded into the classes that use them (one type per file still holds), with paths, bodies, roles, queues, crons and transactions unchanged.
 - **Create and change answers (2026-12-24, PR #33, not merged yet):** 201 with `Location` on creates and 200 on a resend; 200 with the changed record on changes; six read-one endpoints as `Location` targets.
 - **Search inside one branch (2026-12-28):** `GET /api/v1/members/search` takes an optional `branchId`, with the same rule as the member list (Managers any branch, Agents only their own); asked for by the desktop app. The check now sets `RABBITMQ_VHOST` and `PROVISIONING_API_KEY` itself, and the staff ID tests expect the `PC` prefix.
+- **Staff changes for managers only (2026-12-28):** `PUT /api/v1/staff/{staffId}`, `PUT …/roles` and `PATCH …/status` answer 403 `ACCESS_DENIED` to agents; agents still read their branch's staff and release collectors' phones.

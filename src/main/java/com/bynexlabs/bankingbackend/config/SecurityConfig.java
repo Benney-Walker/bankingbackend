@@ -111,6 +111,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/branches").hasAuthority(MANAGER)
                         .requestMatchers(HttpMethod.POST, "/api/v1/staff").hasAuthority(MANAGER)
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/staff/*/lock").hasAuthority(MANAGER)
+                        // Editing staff, their roles and their status (owner, 2026-12-28); agents keep
+                        // reading their branch's staff and releasing collectors' phones.
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/staff/*").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/staff/*/roles").hasAuthority(MANAGER)
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/staff/*/status").hasAuthority(MANAGER)
                         .requestMatchers(HttpMethod.PUT, "/api/v1/members/*").hasAuthority(MANAGER)
                         .requestMatchers("/api/v1/member-update-requests/**").hasAuthority(MANAGER)
                         .requestMatchers(HttpMethod.POST, "/api/v1/loan-products").hasAuthority(MANAGER)

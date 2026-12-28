@@ -123,6 +123,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/loan-applications/*/status").hasAuthority(MANAGER)
                         .requestMatchers("/api/v1/audit-log-entries/**").hasAuthority(MANAGER)
                         .requestMatchers("/api/v1/ledger/**").hasAuthority(MANAGER)
+                        // Changing fees and limits (owner, 2026-12-28); agents may read them.
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/financial-settings").hasAuthority(MANAGER)
                         // Everything else in the office apps: managers and agents. Services narrow
                         // agents to their own branch where the owner decided so.
                         .requestMatchers("/api/v1/**").hasAnyAuthority(MANAGER, AGENT)

@@ -107,7 +107,7 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | `/api/v1/provisioning/**` | Public, but needs the provisioning API key or a signed service-status command |
 | `/actuator/**` (except `/actuator/health`, public) | MANAGER |
 | `/api/v1/collectors/me/**` | COLLECTOR |
-| `POST /api/v1/branches`, `POST /api/v1/staff`, `PUT /api/v1/staff/*`, `PUT /api/v1/staff/*/roles`, `PATCH /api/v1/staff/*/status`, `DELETE /api/v1/staff/*/lock`, `PUT /api/v1/members/*`, `/api/v1/member-update-requests/**`, `POST`/`PUT /api/v1/loan-products…`, `PATCH /api/v1/loan-applications/*/status`, `/api/v1/audit-log-entries`, `/api/v1/ledger/**` | MANAGER |
+| `POST /api/v1/branches`, `POST /api/v1/staff`, `PUT /api/v1/staff/*`, `PUT /api/v1/staff/*/roles`, `PATCH /api/v1/staff/*/status`, `DELETE /api/v1/staff/*/lock`, `PUT /api/v1/members/*`, `/api/v1/member-update-requests/**`, `POST`/`PUT /api/v1/loan-products…`, `PATCH /api/v1/loan-applications/*/status`, `/api/v1/audit-log-entries`, `/api/v1/ledger/**`, `PUT /api/v1/financial-settings` | MANAGER |
 | everything else under `/api/v1/**` | MANAGER, AGENT |
 | anything else | any logged-in staff member |
 
@@ -192,6 +192,8 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | GET | `/api/v1/collector-submissions/{submissionId}` | One submission with the payments it covers (agents: own branch, 403 otherwise) |
 | PATCH | `/api/v1/collector-submissions/{submissionId}/status` | Body `{ "status": "APPROVED", "countedAmount" }`, the cash counted (`APPROVED` is the only status that can be set). Less than the expected cash → 409 (no shortages, owner decision 2026-11-23). Moves it to Cash on Hand, records any surplus, signs the collector out until tomorrow |
 | GET | `/api/v1/ledger/trial-balance` | Debit and credit totals and balance for every postable GL account; `balanced` should always be true |
+| GET | `/api/v1/financial-settings` | Managers and agents: the fees and limits with `version` (see "Financial settings") |
+| PUT | `/api/v1/financial-settings` | MANAGER only: replace every setting, sending the `version` last read; 409 `SETTINGS_CHANGED` when someone saved in between |
 
 Staff responses contain `staffId`, `firstName`, `middleName`, `lastName`, `dateOfBirth`, `phoneNumber`, `email`, `residentialAddress`, `branchId`, `branchName`, `deviceRegisteredAt` (collectors: when the current phone was registered, null if none), `status`, `roles`, `createdAt` and `updatedAt`. They never include the password.
 
@@ -339,7 +341,7 @@ The mock values are placeholders until the credit union gives its real ones.
 - **Updating:** `FinancialSettingsService.updateSettings` replaces all values at once. The request carries the `version` the client last read; if someone else saved in between, it's rejected with 409 so they can reload. Saving unchanged values does nothing.
 - **Validation:** amounts can't be negative, the daily limit must be above zero, at most 4 decimal places, and a percentage fee can't exceed 100. The database enforces the same rules.
 - **History:** each change is recorded in the audit log (`FINANCIAL_SETTINGS_UPDATED`) with old and new values and who made it.
-- No endpoint yet; the desktop app's settings screen will need one. Deposits, first deposits and withdrawals read the settings inside their own transaction.
+- **Endpoints (2026-12-28):** `GET /api/v1/financial-settings` (managers and agents) answers the settings above plus `version`, `updatedAt` and `updatedBy`. `PUT /api/v1/financial-settings` (managers only; agents 403) takes every value plus the `version` last read and answers 200 with the saved settings. Errors: 400 `MIN_FIRST_DEPOSIT_BELOW_SHARE_AMOUNT`, 400 `WITHDRAWAL_FEE_PERCENT_TOO_HIGH`, 409 `SETTINGS_CHANGED`, field validation as a 400 map. Saving without a change answers the same settings and leaves the version as it is. Deposits, first deposits and withdrawals read the settings inside their own transaction.
 
 ## Transactions and ledger
 
@@ -518,7 +520,7 @@ Development follows the approved roadmap in the project docs, one increment at a
 | KYC upload to R2 | Implemented; pending records can now be saved (V14) |
 | Automated KYC verification | Removed 2026-12-24 (owner, to save cost): every upload goes to `MANUAL_REVIEW` for staff to review. AWS Textract's identity reader only supports US documents, so it couldn't read Ghana Cards anyway |
 | Manual KYC approval and rejection | Implemented: managers for any member, agents for their own branch's members (2026-12-24) |
-| Financial settings | Stored and editable through the service (V31, V32), mock values; no endpoint yet |
+| Financial settings | Stored (V31, V32), mock values; read and changed through `/api/v1/financial-settings` (2026-12-28) |
 | Transactions | Deposits (with first-deposit share split), share purchases, withdrawals (fee on top, minimum balance, daily limit) and transfers at the office, with balance and history reads |
 | General ledger | Working chart of accounts, posting rules as data, balanced and immutable journal lines, trial balance |
 | Endpoint role permissions | URL rules in `SecurityConfig` by path and method, roles MANAGER, AGENT, COLLECTOR (see API) |
@@ -582,3 +584,4 @@ A history, in the words of the time: the role ADMINISTRATOR is called MANAGER si
 - **Old role name (2026-12-28):** the locked-account and phone-release messages say "a manager".
 - **Idempotent member registration and loan applications (2026-12-28, V53):** an optional `idempotencyKey` on `POST /api/v1/members` and `POST /api/v1/loan-applications`; a resend answers 200 with the first record instead of `MEMBER_PHONE_TAKEN` or `LOAN_APPLICATION_PENDING`.
 - **Branch and limited view on member details (2026-12-28):** `GET /api/v1/members/{memberId}` shows the branch; an agent opening another branch's member gets the name, phone, status, branch and accounts only, marked `limitedView: true`.
+- **Financial settings endpoints (2026-12-28):** `GET /api/v1/financial-settings` for managers and agents and `PUT` for managers, over the existing settings service; asked for by the desktop app.

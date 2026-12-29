@@ -1,9 +1,11 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
 import com.bynexlabs.bankingbackend.exception.ApiException;
@@ -79,8 +81,7 @@ public class CollectorPaymentApplier {
         transaction.setStatus(TransactionStatus.COMPLETED);
         transaction.setPostedAt(now);
 
-        postingService.post(transaction, Posting.of(
-                        shares ? PostingEvent.COLLECTOR_SHARE_PURCHASE : PostingEvent.COLLECTOR_DEPOSIT,
+        postingService.post(transaction, Posting.of(postingEvent(transaction, shares),
                         shares ? AccountType.SHARES : account.getAccountType(), null)
                 .with(AmountPart.PRINCIPAL, transaction.getAmount()), now);
         if (shares) {
@@ -88,5 +89,17 @@ public class CollectorPaymentApplier {
         } else {
             transactionSmsService.deposit(transaction, account);
         }
+    }
+
+    // A collector holds the cash until their day is handed in (1015 Cash with Collectors). A
+    // manager or agent recording on the mobile app submits no day, so theirs is office cash from
+    // the start (1010 Cash on Hand), booked like a counter deposit (owner, 2026-12-29).
+    private static PostingEvent postingEvent(Transaction transaction, boolean shares) {
+        // Only collectors recorded here before 2026-12-29, so a payment without its recorder is theirs.
+        Staff recordedBy = transaction.getInitiatedBy();
+        if (recordedBy == null || recordedBy.holds(Roles.COLLECTOR)) {
+            return shares ? PostingEvent.COLLECTOR_SHARE_PURCHASE : PostingEvent.COLLECTOR_DEPOSIT;
+        }
+        return shares ? PostingEvent.SHARE_PURCHASE : PostingEvent.DEPOSIT;
     }
 }

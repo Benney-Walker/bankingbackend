@@ -1,5 +1,9 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.constant.Roles;
+import com.bynexlabs.bankingbackend.models.Staff;
+import com.bynexlabs.bankingbackend.models.StaffRoles;
+import java.util.List;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.constant.AccountStatus;
 import com.bynexlabs.bankingbackend.constant.AccountType;
@@ -28,7 +32,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -85,6 +91,33 @@ class CollectorPaymentApplierTest {
         assertThat(posting.getValue().event()).isEqualTo(PostingEvent.COLLECTOR_DEPOSIT);
         assertThat(posting.getValue().amounts()).containsEntry(AmountPart.PRINCIPAL, new BigDecimal("20"));
         verify(transactionSmsService).deposit(transaction, savings);
+    }
+
+    // Owner, 2026-12-29: a manager or agent hands no day in, so their mobile payment is office cash.
+    @Test
+    void anAgentsPaymentIsBookedAsOfficeCash() {
+        Staff agent = Staff.builder().id(UUID.randomUUID()).staffId("900105").build();
+        StaffRoles role = new StaffRoles();
+        role.setStaff(agent);
+        role.setRole(Roles.AGENT);
+        agent.setRoles(List.of(role));
+        MemberAccount savings = account(AccountType.SAVINGS, "100");
+        Transaction deposit = pending(savings, TransactionType.DEPOSIT, "20");
+        deposit.setInitiatedBy(agent);
+        MemberAccount shares = account(AccountType.SHARES, "50");
+        Transaction sharePurchase = pending(shares, TransactionType.SHARES, "10");
+        sharePurchase.setInitiatedBy(agent);
+        when(accountLockService.lockForTransaction("1000000002")).thenReturn(savings);
+        when(accountLockService.lockForTransaction("1000000001")).thenReturn(shares);
+
+        applier.apply(deposit);
+        applier.apply(sharePurchase);
+
+        ArgumentCaptor<Posting> posting = ArgumentCaptor.forClass(Posting.class);
+        verify(postingService, times(2)).post(any(Transaction.class), posting.capture(), eq(NOW));
+        assertThat(posting.getAllValues()).extracting(Posting::event)
+                .containsExactly(PostingEvent.DEPOSIT, PostingEvent.SHARE_PURCHASE);
+        assertThat(savings.getCurrentBalance()).isEqualByComparingTo("120");
     }
 
     @Test

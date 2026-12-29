@@ -157,6 +157,18 @@ class CollectorSubmissionServiceTest {
         assertThat(failed.getCollectorSubmission()).isSameAs(first.getCollectorSubmission());
     }
 
+    // Owner, 2026-12-29: managers and agents record on the mobile app but submit no day.
+    @Test
+    void managersAndAgentsDontSubmitADay() {
+        assertThatThrownBy(() -> service.submit(agent))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Only collectors submit their day");
+        assertThatThrownBy(() -> service.submit(administrator))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Only collectors submit their day");
+        verifyNoInteractions(submissionRepo);
+    }
+
     @Test
     void submittingAgainWhileWaitingReturnsTheSameSubmission() {
         CollectorSubmission open = submitted("40");
@@ -259,43 +271,6 @@ class CollectorSubmissionServiceTest {
         assertThat(handover.getValue().getIdempotencyKey()).isEqualTo("collector-handover-" + submission.getId());
         assertThat(handover.getValue().getMemberAccount()).isNull();
         verify(sessionService).endAllSessions(collector.getId(), SessionEndReason.DAILY_APPROVAL);
-    }
-
-    // --- managers and agents collecting on the mobile app (owner, 2026-12-29) ----------------
-
-    @Test
-    void anAgentsDayIsApprovedByAManagerAndEndsOnlyTheirPhoneSessions() {
-        CollectorSubmission submission = submittedBy(agent, "50");
-        approverIs(administrator);
-
-        CollectorSubmissionResponse response = service.approve(submission.getId(), new BigDecimal("50"),
-                administrator, true);
-
-        assertThat(response.status()).isEqualTo(CollectorSubmissionStatus.APPROVED);
-        verify(sessionService).endMobileSessions(agent.getId(), SessionEndReason.DAILY_APPROVAL);
-        verify(sessionService, never()).endAllSessions(any(), any());
-    }
-
-    @Test
-    void anAgentCantApproveAnotherAgentsDay() {
-        Staff colleague = withRoles(Staff.builder().id(UUID.randomUUID()).staffId("900107").branch(tarkwa).build(),
-                Roles.AGENT);
-        CollectorSubmission submission = submittedBy(colleague, "50");
-
-        assertThatThrownBy(() -> service.approve(submission.getId(), new BigDecimal("50"), agent, false))
-                .isInstanceOf(ForbiddenException.class)
-                .hasMessage("A manager approves an agent's or a manager's day");
-        verifyNoInteractions(postingService);
-    }
-
-    @Test
-    void nobodyApprovesTheirOwnDay() {
-        CollectorSubmission submission = submittedBy(administrator, "50");
-
-        assertThatThrownBy(() -> service.approve(submission.getId(), new BigDecimal("50"), administrator, true))
-                .isInstanceOf(ForbiddenException.class)
-                .hasMessage("You can't approve your own day. Ask a manager");
-        verifyNoInteractions(postingService);
     }
 
     // Owner decision 2026-11-23: no shortage is allowed; the day stays waiting until the full cash is in.

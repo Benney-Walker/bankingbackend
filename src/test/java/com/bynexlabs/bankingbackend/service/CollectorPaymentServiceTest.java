@@ -341,7 +341,8 @@ class CollectorPaymentServiceTest {
         MemberAccount elsewhere = account(member(Branch.builder().id(UUID.randomUUID()).name("Bogoso").build()),
                 "1000000009", AccountType.SAVINGS);
         accountExists(elsewhere);
-        firstDepositMade(true);
+        when(transactionRepo.existsByMemberAccount_Member_IdAndTransactionTypeAndStatus(
+                elsewhere.getMember().getId(), TransactionType.DEPOSIT, TransactionStatus.COMPLETED)).thenReturn(true);
 
         CreationResult<CollectorPaymentResponse> result = service.record(
                 payment(CollectorPaymentType.SAVINGS, "1000000009", "15"), manager);

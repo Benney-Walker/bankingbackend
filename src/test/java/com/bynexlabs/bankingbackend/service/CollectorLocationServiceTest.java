@@ -217,9 +217,17 @@ class CollectorLocationServiceTest {
     }
 
     @Test
-    void nonCollectorIsNotFound() {
+    void unknownStaffIsNotFound() {
+        when(staffRepo.findByStaffId("900199")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.trail("900199", null, agent, true)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    // Owner, 2026-12-29: managers and agents collect on the mobile app too, so their trail shows.
+    @Test
+    void anAgentsTrailCanBeRead() {
         when(staffRepo.findByStaffId("900105")).thenReturn(Optional.of(withRole(agent, Roles.AGENT)));
 
-        assertThatThrownBy(() -> service.trail("900105", null, agent, true)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(service.trail("900105", null, agent, true)).isEmpty();
     }
 }

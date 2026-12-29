@@ -40,6 +40,15 @@ public interface RefreshTokenRepo extends JpaRepository<RefreshToken, UUID> {
     int revokeAllForStaff(@Param("staffId") UUID staffId, @Param("reason") SessionEndReason reason,
                           @Param("now") Instant now);
 
+    // Phone sessions carry the phone's deviceId; desktop sessions don't.
+    @Modifying
+    @Query("""
+            update RefreshToken t set t.revokedAt = :now, t.revokeReason = :reason
+            where t.staff.id = :staffId and t.revokedAt is null and t.deviceId is not null
+            """)
+    int revokeMobileForStaff(@Param("staffId") UUID staffId, @Param("reason") SessionEndReason reason,
+                             @Param("now") Instant now);
+
     @Modifying
     @Query("delete from RefreshToken t where t.expiresAt < :before")
     int deleteExpiredBefore(@Param("before") Instant before);

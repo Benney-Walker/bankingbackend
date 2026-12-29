@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.models;
 
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.Gender;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import jakarta.persistence.*;
@@ -102,4 +103,9 @@ public class Staff {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "branch", nullable = false, updatable = false)
     private Branch branch;
+
+    /** Whether this staff member holds the role. */
+    public boolean holds(Roles role) {
+        return roles != null && roles.stream().anyMatch(row -> row.getRole() == role);
+    }
 }

@@ -11,6 +11,7 @@ import com.bynexlabs.bankingbackend.constant.AmountPart;
 import com.bynexlabs.bankingbackend.constant.CollectorSubmissionStatus;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.SessionEndReason;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
@@ -229,6 +230,7 @@ public class CollectorSubmissionService {
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.SUBMISSION_NOT_FOUND,
                         "Submission not found"));
         requireReviewerBranch(submission, approver, approverIsAdmin);
+        requireAllowedApprover(submission.getCollector(), approver, approverIsAdmin);
         if (submission.getStatus() == CollectorSubmissionStatus.APPROVED) {
             if (submission.getCountedAmount().compareTo(counted) == 0) {
                 return response(submission, true);
@@ -279,8 +281,15 @@ public class CollectorSubmissionService {
         submission.setApprovedBy(approverRef);
         submission.setApprovedAt(now);
 
-        // Owner decision 2026-11-15: approval signs the collector out on every device.
-        sessionService.endAllSessions(submission.getCollector().getId(), SessionEndReason.DAILY_APPROVAL);
+        // Owner decisions 2026-11-15 and 2026-12-29: approval signs a collector out on every device;
+        // a manager or agent only on their phones, so the desktop keeps working. Either way the
+        // mobile sign-in then waits until tomorrow (AuthService.collectorAuthentication).
+        Staff submitter = submission.getCollector();
+        if (submitter.holds(Roles.COLLECTOR)) {
+            sessionService.endAllSessions(submitter.getId(), SessionEndReason.DAILY_APPROVAL);
+        } else {
+            sessionService.endMobileSessions(submitter.getId(), SessionEndReason.DAILY_APPROVAL);
+        }
         return response(submission, true);
     }
 
@@ -304,6 +313,19 @@ public class CollectorSubmissionService {
         if (reviewer.getBranch() == null || !reviewer.getBranch().getId().equals(submission.getBranch().getId())) {
             throw new ForbiddenException(ErrorCode.SUBMISSION_NOT_IN_YOUR_BRANCH,
                     "This submission is from another branch");
+        }
+    }
+
+    // Owner, 2026-12-29: nobody approves their own day, and a manager's or agent's day (they
+    // collect on the mobile app too) is approved only by a manager.
+    private static void requireAllowedApprover(Staff submitter, Staff approver, boolean approverIsManager) {
+        if (submitter.getId().equals(approver.getId())) {
+            throw new ForbiddenException(ErrorCode.OWN_SUBMISSION_REVIEW_NOT_ALLOWED,
+                    "You can't approve your own day. Ask a manager");
+        }
+        if (!submitter.holds(Roles.COLLECTOR) && !approverIsManager) {
+            throw new ForbiddenException(ErrorCode.MANAGER_APPROVAL_REQUIRED,
+                    "A manager approves an agent's or a manager's day");
         }
     }
 

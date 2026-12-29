@@ -14,6 +14,7 @@ import com.bynexlabs.bankingbackend.constant.AccountType;
 import com.bynexlabs.bankingbackend.constant.CollectorPaymentType;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.MembershipStatus;
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
@@ -80,12 +81,16 @@ public class CollectorPaymentService {
     /** Replaceable in tests. */
     Clock clock = Clock.system(ZoneId.of("Africa/Accra"));
 
-    /** The members a collector can record for, with their savings and shares accounts. */
+    /**
+     * The members someone can record for on the mobile app, with their savings and shares
+     * accounts: one branch's members. Managers may ask for any branch (owner, 2026-12-29);
+     * collectors and agents get their own (another branchId is 403). Left out: their own branch.
+     */
     @Transactional(readOnly = true)
-    public List<CollectorMemberResponse> members(Staff collector) {
+    public List<CollectorMemberResponse> members(Staff recorder, UUID branchId) {
         Map<UUID, String> names = new LinkedHashMap<>();
         Map<UUID, List<CollectorMemberAccount>> accounts = new LinkedHashMap<>();
-        for (MemberAccount account : memberAccountRepo.findForBranch(collector.getBranch().getId(),
+        for (MemberAccount account : memberAccountRepo.findForBranch(branchToList(recorder, branchId),
                 MembershipStatus.ACTIVE, AccountStatus.ACTIVE, COLLECTOR_ACCOUNT_TYPES)) {
             UUID memberId = account.getMember().getId();
             names.putIfAbsent(memberId, account.getMember().getFirstName() + " " + account.getMember().getLastName());
@@ -196,8 +201,27 @@ public class CollectorPaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.ACCOUNT_NOT_FOUND, "Account not found"));
     }
 
-    // Owner decision 2026-11-14: a collector works with any member in their own branch.
+    private static UUID branchToList(Staff recorder, UUID branchId) {
+        if (recorder.getBranch() == null) {
+            throw new ForbiddenException(ErrorCode.NO_BRANCH_ASSIGNED, "You are not assigned to a branch");
+        }
+        UUID ownBranch = recorder.getBranch().getId();
+        if (branchId == null || branchId.equals(ownBranch)) {
+            return ownBranch;
+        }
+        if (!recorder.holds(Roles.MANAGER)) {
+            throw new ForbiddenException(ErrorCode.OTHER_BRANCH_NOT_ALLOWED,
+                    "You can only list members of your own branch");
+        }
+        return branchId;
+    }
+
+    // Owner decisions 2026-11-14 and 2026-12-29: collectors and agents work with any member in
+    // their own branch; managers with any branch's members.
     private static void requireSameBranch(Staff collector, MemberAccount account) {
+        if (collector.holds(Roles.MANAGER)) {
+            return;
+        }
         if (collector.getBranch() == null || account.getMember().getBranch() == null
                 || !collector.getBranch().getId().equals(account.getMember().getBranch().getId())) {
             throw new ForbiddenException(ErrorCode.MEMBER_NOT_IN_YOUR_BRANCH, "This member isn't in your branch");

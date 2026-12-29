@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.DTO.auth.RefreshRequest;
 import com.bynexlabs.bankingbackend.DTO.auth.TokenResponse;
 import com.bynexlabs.bankingbackend.Utility.JwtUtility;
@@ -86,7 +87,7 @@ class AuthServiceTest {
     // Each endpoint tells SessionService who may refresh there.
     @Test
     @SuppressWarnings("unchecked")
-    void staffRefreshOnlyAllowsNonCollectorsAndCollectorRefreshOnlyCollectors() {
+    void staffRefreshOnlyAllowsNonCollectorsAndMobileRefreshAllowsEveryRole() {
         when(sessionService.rotate(eq("staff-token"), any(), any()))
                 .thenReturn(new SessionRotation("900105", List.of(Roles.AGENT), "a"));
         when(sessionService.rotate(eq("collector-token"), any(), any()))
@@ -103,7 +104,8 @@ class AuthServiceTest {
         ArgumentCaptor<Predicate<List<Roles>>> collectorRule = ArgumentCaptor.forClass(Predicate.class);
         verify(sessionService).rotate(eq("collector-token"), collectorRule.capture(), any());
         assertThat(collectorRule.getValue().test(List.of(Roles.COLLECTOR))).isTrue();
-        assertThat(collectorRule.getValue().test(List.of(Roles.MANAGER))).isFalse();
+        assertThat(collectorRule.getValue().test(List.of(Roles.MANAGER))).isTrue();
+        assertThat(collectorRule.getValue().test(List.of(Roles.AGENT))).isTrue();
     }
 
     @Test
@@ -148,13 +150,28 @@ class AuthServiceTest {
         assertThat(response.getStaffName()).isEqualTo("ESI BOATENG");
     }
 
+    // Owner, 2026-12-29: managers and agents sign in on the mobile app too, from any phone.
     @Test
-    void collectorLoginRefusesOtherStaff() {
+    void anAgentSignsInOnTheMobileAppWithoutRegisteringThePhone() {
         when(staffService.getStaffDetails("900105")).thenReturn(staffWithRoles("900105", Roles.AGENT));
+        when(jwtUtility.generateAccessToken("900105", List.of("AGENT"))).thenReturn("access");
+        when(sessionService.startSession(any(Staff.class), eq("phone-1"))).thenReturn("refresh");
 
-        assertThatThrownBy(() -> authService.collectorAuthentication(login("900105")))
-                .isInstanceOf(ForbiddenException.class)
-                .hasMessage("Only collector accounts can sign in here");
+        LoginResponse response = authService.collectorAuthentication(login("900105"));
+
+        assertThat(response.getRoles()).containsExactly("AGENT");
+        verify(sessionService, never()).requireRegisteredDevice(any(), any());
+        verify(sessionService).startSession(any(Staff.class), eq("phone-1"));
+    }
+
+    @Test
+    void aMobileSignInNeedsThePhonesDeviceId() {
+        when(staffService.getStaffDetails("900101")).thenReturn(staffWithRoles("900101", Roles.MANAGER));
+        LoginRequest withoutDevice = LoginRequest.builder().staffId("900101").password("long-enough-1").build();
+
+        assertThatThrownBy(() -> authService.collectorAuthentication(withoutDevice))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("deviceId is required to sign in to the mobile app");
         verify(jwtUtility, never()).generateAccessToken(any(), any());
     }
 
@@ -164,7 +181,7 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.staffAuthentication(login("900110")))
                 .isInstanceOf(ForbiddenException.class)
-                .hasMessage("Collectors sign in through the collector app");
+                .hasMessage("Collector accounts can't use the desktop app. Sign in on the Cash Client mobile app instead");
         verify(jwtUtility, never()).generateAccessToken(any(), any());
     }
 

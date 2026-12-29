@@ -49,28 +49,34 @@ public class AuthService {
 
     public ResponseEntity<?> staffAuthentication(LoginRequest loginRequest) {
         Staff staff = authenticate(loginRequest);
-        if (isCollector(staff)) {
+        if (staff.holds(Roles.COLLECTOR)) {
             throw new ForbiddenException(ErrorCode.COLLECTOR_MUST_USE_APP,
-                    "Collectors sign in through the collector app");
+                    "Collector accounts can't use the desktop app. Sign in on the Cash Client mobile app instead");
         }
         LoginResponse tokens = issueTokens(staff);
         loginAttemptService.signedIn(staff, "desktop app");
         return ResponseEntity.ok(tokens);
     }
 
+    /**
+     * The mobile app's sign-in. Every role may use it since 2026-12-29 (owner): managers and agents
+     * collect too. Each mobile session is tied to the phone's deviceId; only collectors are held to
+     * one registered phone.
+     */
     public LoginResponse collectorAuthentication(LoginRequest loginRequest) {
         Staff staff = authenticate(loginRequest);
-        if (!isCollector(staff)) {
-            throw new ForbiddenException(ErrorCode.NOT_A_COLLECTOR_ACCOUNT, "Only collector accounts can sign in here");
-        }
         if (collectorSubmissionService.isClosedForToday(staff.getId())) {
             throw new ForbiddenException(ErrorCode.COLLECTIONS_APPROVED_SIGN_IN_TOMORROW,
                     "Your collections for today have been approved. You can sign in again tomorrow");
         }
-        // Owner decision 2026-11-23: one registered phone per collector.
-        sessionService.requireRegisteredDevice(staff, loginRequest.getDeviceId());
-        LoginResponse tokens = issueTokens(staff, loginRequest.getDeviceId());
-        loginAttemptService.signedIn(staff, "collector app");
+        if (staff.holds(Roles.COLLECTOR)) {
+            // Owner decision 2026-11-23: one registered phone per collector.
+            sessionService.requireRegisteredDevice(staff, loginRequest.getDeviceId());
+        } else {
+            SessionService.requireDeviceId(loginRequest.getDeviceId());
+        }
+        LoginResponse tokens = issueTokens(staff, loginRequest.getDeviceId().trim());
+        loginAttemptService.signedIn(staff, "mobile app");
         return tokens;
     }
 
@@ -79,8 +85,9 @@ public class AuthService {
         return refresh(refreshRequest, roles -> !roles.contains(Roles.COLLECTOR));
     }
 
+    /** Every role may refresh in the mobile app; a phone-bound session still needs its deviceId. */
     public TokenResponse refreshCollectorAccessToken(RefreshRequest refreshRequest) {
-        return refresh(refreshRequest, roles -> roles.contains(Roles.COLLECTOR));
+        return refresh(refreshRequest, roles -> true);
     }
 
     /** Signs out this device. Always succeeds, so it reveals nothing about the token. */
@@ -139,9 +146,6 @@ public class AuthService {
         return new TokenResponse(jwtUtility.generateAccessToken(rotation.staffId(), roles), rotation.refreshToken());
     }
 
-    private static boolean isCollector(Staff staff) {
-        return staff.getRoles() != null && staff.getRoles().stream().anyMatch(r -> r.getRole() == Roles.COLLECTOR);
-    }
 
     private static List<String> roleNames(Staff staff) {
         return staff.getRoles().stream().map(role -> role.getRole().name()).toList();

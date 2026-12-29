@@ -253,6 +253,16 @@ class SessionServiceTest {
         verify(staffRepo).cutSessions(collector.getId(), CUTOFF);
     }
 
+    // Owner, 2026-12-29: a manager's or agent's approved mobile day leaves the desktop signed in.
+    @Test
+    void endMobileSessionsRevokesOnlyPhoneTokensAndLeavesAccessTokens() {
+        service.endMobileSessions(collector.getId(), SessionEndReason.DAILY_APPROVAL);
+
+        verify(refreshTokenRepo).revokeMobileForStaff(collector.getId(), SessionEndReason.DAILY_APPROVAL, NOW);
+        verify(refreshTokenRepo, never()).revokeAllForStaff(any(), any(), any());
+        verify(staffRepo, never()).cutSessions(any(), any());
+    }
+
     // --- sessions bound to a collector's phone (V42) -------------------------------------------
 
     private RefreshToken phoneToken(String raw, String deviceId) {

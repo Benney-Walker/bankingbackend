@@ -10,7 +10,6 @@ import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.LocationTrigger;
-import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
@@ -103,9 +102,9 @@ public class CollectorLocationService {
     @Transactional(readOnly = true)
     public List<LocationPointResponse> trail(String collectorStaffId, LocalDate date, Staff viewer,
                                              boolean viewerIsAdmin) {
+        // Managers and agents collect on the mobile app too (owner, 2026-12-29), so anyone may have
+        // a trail; staff who never sent a point just have an empty one.
         Staff collector = staffRepo.findByStaffId(collectorStaffId)
-                .filter(staff -> staff.getRoles() != null
-                        && staff.getRoles().stream().anyMatch(role -> role.getRole() == Roles.COLLECTOR))
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.COLLECTOR_NOT_FOUND, "Collector not found"));
         if (!viewerIsAdmin && (viewer.getBranch() == null || collector.getBranch() == null
                 || !viewer.getBranch().getId().equals(collector.getBranch().getId()))) {

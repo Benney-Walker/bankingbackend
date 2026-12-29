@@ -105,7 +105,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/actuator/**").hasAuthority(MANAGER)
                         // The collector app (owner decision 2026-11-14): collector accounts only.
-                        .requestMatchers("/api/v1/collectors/me/**").hasAuthority(COLLECTOR)
+                        // Managers and agents collect on the mobile app too (owner, 2026-12-29).
+                        .requestMatchers("/api/v1/collectors/me/**").hasAnyAuthority(COLLECTOR, AGENT, MANAGER)
                         // Manager-only actions (owner decisions 2026-11-14 to 2026-12-22), by path and
                         // method where the same path is open to agents for reading.
                         .requestMatchers(HttpMethod.POST, "/api/v1/branches").hasAuthority(MANAGER)

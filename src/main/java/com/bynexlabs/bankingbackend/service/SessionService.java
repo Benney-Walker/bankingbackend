@@ -187,13 +187,29 @@ public class SessionService {
         log.info("Ended all sessions of staff {} ({}): {} refresh tokens revoked", staffId, reason, revoked);
     }
 
+    /**
+     * Ends only the staff member's phone sessions (those with a deviceId), leaving the desktop
+     * signed in: for a manager's or agent's approved mobile day (owner, 2026-12-29). Access
+     * tokens already issued run out within their lifetime.
+     */
+    @Transactional
+    public void endMobileSessions(UUID staffId, SessionEndReason reason) {
+        int revoked = refreshTokenRepo.revokeMobileForStaff(staffId, reason, clock.instant());
+        log.info("Ended the mobile sessions of staff {} ({}): {} refresh tokens revoked", staffId, reason, revoked);
+    }
+
+    /** Every mobile sign-in names its phone, so mobile sessions can be told from desktop ones. */
+    public static void requireDeviceId(String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            throw new BadRequestException(ErrorCode.DEVICE_ID_REQUIRED,
+                    "deviceId is required to sign in to the mobile app");
+        }
+    }
+
     /** At collector-login: registers the first phone, accepts the registered one, refuses others. */
     @Transactional
     public void requireRegisteredDevice(Staff collector, String deviceId) {
-        if (deviceId == null || deviceId.isBlank()) {
-            throw new BadRequestException(ErrorCode.DEVICE_ID_REQUIRED,
-                    "deviceId is required to sign in to the collector app");
-        }
+        requireDeviceId(deviceId);
         String device = deviceId.trim();
         // Locked, so two phones signing in for the first time at once can't both register.
         Staff locked = staffRepo.lockById(collector.getId())
@@ -214,8 +230,7 @@ public class SessionService {
     @Transactional
     public StaffResponse releaseDevice(String collectorStaffId, Staff releasedBy, boolean releasedByManager) {
         Staff collector = staffRepo.findByStaffId(collectorStaffId)
-                .filter(staff -> staff.getRoles() != null
-                        && staff.getRoles().stream().anyMatch(role -> role.getRole() == Roles.COLLECTOR))
+                .filter(staff -> staff.holds(Roles.COLLECTOR))
                 .orElseThrow(() -> new ResourceNotFoundException(ErrorCode.COLLECTOR_NOT_FOUND, "Collector not found"));
         if (!releasedByManager && (releasedBy.getBranch() == null || collector.getBranch() == null
                 || !releasedBy.getBranch().getId().equals(collector.getBranch().getId()))) {

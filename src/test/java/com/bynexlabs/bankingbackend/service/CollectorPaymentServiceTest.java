@@ -1,5 +1,7 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.constant.Roles;
+import com.bynexlabs.bankingbackend.models.StaffRoles;
 import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorDaySummary;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberAccount;
@@ -41,13 +43,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -313,12 +316,69 @@ class CollectorPaymentServiceTest {
     void memberListGroupsAccountsByMember() {
         when(memberAccountRepo.findForBranch(any(), any(), any(), any())).thenReturn(List.of(shares, savings));
 
-        List<CollectorMemberResponse> members = service.members(collector);
+        List<CollectorMemberResponse> members = service.members(collector, null);
 
         assertThat(members).hasSize(1);
         assertThat(members.get(0).memberName()).isEqualTo("Ama Mensah");
         assertThat(members.get(0).accounts()).extracting(CollectorMemberAccount::accountNumber)
                 .containsExactly("1000000001", "1000000002");
+    }
+
+    // --- managers and agents on the mobile app (owner, 2026-12-29) --------------------------
+
+    private static Staff withRole(Staff staff, Roles role) {
+        StaffRoles row = new StaffRoles();
+        row.setStaff(staff);
+        row.setRole(role);
+        staff.setRoles(List.of(row));
+        return staff;
+    }
+
+    @Test
+    void aManagerRecordsForAnotherBranchsMember() {
+        Staff manager = withRole(Staff.builder().id(UUID.randomUUID()).staffId("900101").branch(tarkwa).build(),
+                Roles.MANAGER);
+        MemberAccount elsewhere = account(member(Branch.builder().id(UUID.randomUUID()).name("Bogoso").build()),
+                "1000000009", AccountType.SAVINGS);
+        accountExists(elsewhere);
+        firstDepositMade(true);
+
+        CreationResult<CollectorPaymentResponse> result = service.record(
+                payment(CollectorPaymentType.SAVINGS, "1000000009", "15"), manager);
+
+        assertThat(result.newlyCreated()).isTrue();
+        verify(locationService).requireRecentLocation(manager, PHONE_CREATED);
+    }
+
+    @Test
+    void anAgentIsKeptToTheirOwnBranchsMembers() {
+        Staff agent = withRole(Staff.builder().id(UUID.randomUUID()).staffId("900105").branch(tarkwa).build(),
+                Roles.AGENT);
+        MemberAccount elsewhere = account(member(Branch.builder().id(UUID.randomUUID()).name("Bogoso").build()),
+                "1000000009", AccountType.SAVINGS);
+        accountExists(elsewhere);
+
+        assertThatThrownBy(() -> service.record(payment(CollectorPaymentType.SAVINGS, "1000000009", "15"), agent))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("This member isn't in your branch");
+    }
+
+    @Test
+    void aManagerListsAnyBranchsMembers() {
+        Staff manager = withRole(Staff.builder().id(UUID.randomUUID()).staffId("900101").branch(tarkwa).build(),
+                Roles.MANAGER);
+        UUID bogoso = UUID.randomUUID();
+        when(memberAccountRepo.findForBranch(eq(bogoso), any(), any(), any())).thenReturn(List.of(savings));
+
+        assertThat(service.members(manager, bogoso)).hasSize(1);
+    }
+
+    @Test
+    void collectorsAndAgentsListOnlyTheirOwnBranch() {
+        assertThatThrownBy(() -> service.members(collector, UUID.randomUUID()))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("You can only list members of your own branch");
+        verifyNoInteractions(memberAccountRepo);
     }
 
     @Test

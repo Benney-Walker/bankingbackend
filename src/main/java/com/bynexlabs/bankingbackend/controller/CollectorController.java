@@ -30,9 +30,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The collector app's API. /api/v1/collectors/me/** is COLLECTOR-only (SecurityConfig); every action
- * works on the signed-in collector's own branch and records. Collectors only take payments:
- * members withdraw at any branch's office (owner decision 2026-11-15).
+ * The mobile app's API. /api/v1/collectors/me/** is open to collectors, agents and managers
+ * (SecurityConfig; owner, 2026-12-29): each works on their own records, collectors and agents in
+ * their own branch, managers in any branch. Only payments are taken: members withdraw at any
+ * branch's office (owner decision 2026-11-15).
  */
 @RequiredArgsConstructor
 @RestController
@@ -49,8 +50,8 @@ public class CollectorController {
 
     /** Members in the collector's branch with their savings and shares accounts, for the app's offline list. */
     @GetMapping("/members")
-    public List<CollectorMemberResponse> members() {
-        return paymentService.members(staffProvider.getStaff());
+    public List<CollectorMemberResponse> members(@RequestParam(required = false) UUID branchId) {
+        return paymentService.members(staffProvider.getStaff(), branchId);
     }
 
     /**

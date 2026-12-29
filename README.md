@@ -106,7 +106,7 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | `/api/v1/auth/**` | Public |
 | `/api/v1/provisioning/**` | Public, but needs the provisioning API key or a signed service-status command |
 | `/actuator/**` (except `/actuator/health`, public) | MANAGER |
-| `/api/v1/collectors/me/**` | COLLECTOR |
+| `/api/v1/collectors/me/**` | COLLECTOR, AGENT, MANAGER (managers and agents collect on the mobile app too, 2026-12-29) |
 | `POST /api/v1/branches`, `POST /api/v1/staff`, `PUT /api/v1/staff/*`, `PUT /api/v1/staff/*/roles`, `PATCH /api/v1/staff/*/status`, `DELETE /api/v1/staff/*/lock`, `PUT /api/v1/members/*`, `/api/v1/member-update-requests/**`, `POST`/`PUT /api/v1/loan-products…`, `PATCH /api/v1/loan-applications/*/status`, `/api/v1/audit-log-entries`, `/api/v1/ledger/**`, `PUT /api/v1/financial-settings` | MANAGER |
 | everything else under `/api/v1/**` | MANAGER, AGENT |
 | anything else | any logged-in staff member |
@@ -120,10 +120,10 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/v1/auth/staff/login` | Desktop login with `staffId` and `password`; returns `staffName`, `roles`, `authToken`, `refreshToken`. Collector accounts → 403 |
-| POST | `/api/v1/auth/collector/login` | Collector app login, same response; body adds `deviceId` (the phone's device ID, required). Only COLLECTOR accounts (others → 403). The first sign-in registers the phone; another phone → 403 until it's released. See "Collectors" |
+| POST | `/api/v1/auth/staff/login` | Desktop login with `staffId` and `password`; returns `staffName`, `roles`, `authToken`, `refreshToken`. Collector accounts → 403 `COLLECTOR_MUST_USE_APP`: "Collector accounts can't use the desktop app. Sign in on the Cash Client mobile app instead" |
+| POST | `/api/v1/auth/collector/login` | Mobile app login, same response; body adds `deviceId` (the phone's device ID, required for every role: 400 `DEVICE_ID_REQUIRED`). **Every role** since 2026-12-29 (collectors, agents, managers); the app reads `roles`. Collectors only: the first sign-in registers the phone, another phone → 403 until it's released. Once the staff member's day is approved, → 403 until tomorrow. See "Collectors" |
 | POST | `/api/v1/auth/staff/refresh` | Body `{ "refreshToken" }`; returns `{ "authToken", "refreshToken" }`. The old refresh token stops working: store the new one. Collector, inactive or unknown accounts, or an ended session → 401. See "Sessions" |
-| POST | `/api/v1/auth/collector/refresh` | The same for collectors, with `deviceId` in the body; a different or missing `deviceId`, or a non-collector, inactive or unknown account → 401 |
+| POST | `/api/v1/auth/collector/refresh` | The same for the mobile app (every role), with `deviceId` in the body; a different or missing `deviceId`, or an inactive or unknown account → 401 |
 | POST | `/api/v1/auth/logout` | Body `{ "refreshToken" }`. Signs out this device (both apps): the session's refresh tokens stop working and its access tokens are refused at once. Always 204 |
 | POST | `/api/v1/auth/password-reset-codes` | Body `{ "staffId" }`. Texts a 6-digit code (Vynfy) to an ACTIVE staff member. Unknown or inactive staff ID → 400; again within a minute → 409; SMS failure → 500 |
 | POST | `/api/v1/auth/password-reset-tokens` | Body `{ "staffId", "code" }`. Code valid 10 minutes, 3 wrong attempts. Returns a short-lived reset token (`JWT_RESET_EXPIRATION`). Wrong or expired code → 400 |
@@ -179,7 +179,7 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | GET | `/api/v1/reports/loan-portfolio?branchId=` | Loan portfolio, loans being repaid now (JSON, or `/pdf`) |
 | GET | `/api/v1/audit-log-entries?from=&to=&actorStaffId=&action=&targetType=&targetId=&page=0&size=20` | Manager: audit log, newest first; every filter optional, `from`/`to` instants (`to` exclusive) |
 | DELETE | `/api/v1/staff/{staffId}/lock` | Manager: unlock an account locked after 5 wrong passwords (409 if it isn't locked) |
-| GET | `/api/v1/collectors/me/members` | Collector: members in their branch with their savings and shares accounts (`memberName`, `accounts[]` of `accountNumber` and `accountType`); no other details, no balances |
+| GET | `/api/v1/collectors/me/members?branchId=` | Members in one branch (`branchId` optional, default: the signed-in staff member's own branch; managers may pass any branch, collectors and agents another branch → 403 `OTHER_BRANCH_NOT_ALLOWED`) with their savings and shares accounts (`memberName`, `accounts[]` of `accountNumber` and `accountType`); no other details, no balances |
 | POST | `/api/v1/collectors/me/payments` | Collector: body `{ "idempotencyKey", "type": "SAVINGS" or "SHARES", "accountNumber", "amount", "description", "createdAt", "updatedAt" }` (phone times, both required). Applied on arrival. See "Collector recording" |
 | GET | `/api/v1/collectors/me/payments?date=2026-11-14` | Collector: their payments for a day (default today) with counts and totals |
 | GET | `/api/v1/collectors/me/payments/{transactionId}` | Collector: one of their own payments; anyone else's → 404 `TRANSACTION_NOT_FOUND` |
@@ -190,7 +190,7 @@ Access is set by path and method in `SecurityConfig` (owner decisions 2026-12-22
 | GET | `/api/v1/collectors/me/submissions?page=0&size=20` | Collector: their submissions and outcomes, newest first |
 | GET | `/api/v1/collector-submissions?status=SUBMITTED&page=0&size=20` | Collector submissions by status (`SUBMITTED`, `APPROVED`). Agents: their branch's collectors only; managers: every branch |
 | GET | `/api/v1/collector-submissions/{submissionId}` | One submission with the payments it covers (agents: own branch, 403 otherwise) |
-| PATCH | `/api/v1/collector-submissions/{submissionId}/status` | Body `{ "status": "APPROVED", "countedAmount" }`, the cash counted (`APPROVED` is the only status that can be set). Less than the expected cash → 409 (no shortages, owner decision 2026-11-23). Moves it to Cash on Hand, records any surplus, signs the collector out until tomorrow |
+| PATCH | `/api/v1/collector-submissions/{submissionId}/status` | Body `{ "status": "APPROVED", "countedAmount" }`, the cash counted (`APPROVED` is the only status that can be set). Less than the expected cash → 409 (no shortages, owner decision 2026-11-23). Moves it to Cash on Hand, records any surplus, signs the collector out until tomorrow. Nobody approves their own day (403 `OWN_SUBMISSION_REVIEW_NOT_ALLOWED`); an agent's or manager's day only a manager approves (403 `MANAGER_APPROVAL_REQUIRED`) |
 | GET | `/api/v1/ledger/trial-balance` | Debit and credit totals and balance for every postable GL account; `balanced` should always be true |
 | GET | `/api/v1/financial-settings` | Managers and agents: the fees and limits with `version` (see "Financial settings") |
 | PUT | `/api/v1/financial-settings` | MANAGER only: replace every setting, sending the `version` last read; 409 `SETTINGS_CHANGED` when someone saved in between |
@@ -257,7 +257,8 @@ Owner decisions 2026-11-15 (desktop spec section 16):
 
 Collectors are staff accounts (owner decision 2026-11-14): a row in `staffs` with a branch and **only** the `COLLECTOR` role. They're created with `POST /api/v1/staff` (MANAGER only) and get a staff ID from the same counter as everyone else. The separate `collector` table and entity were removed; V36 drops the table.
 
-- **Sign-in:** the collector app uses `POST /api/v1/auth/collector/login` and `/collector/refresh`, which accept only collector accounts; the desktop app's `/staff/login` and `/staff/refresh` refuse them. Wrong passwords and inactive accounts get 401 on both. Once today's submission is approved, collector sign-in → 403 until tomorrow (Africa/Accra).
+- **Sign-in:** the mobile app uses `POST /api/v1/auth/collector/login` and `/collector/refresh`, which accept every role since 2026-12-29; the desktop app's `/staff/login` and `/staff/refresh` refuse collectors. Wrong passwords and inactive accounts get 401 on both. Once today's submission is approved, mobile sign-in → 403 until tomorrow (Africa/Accra).
+- **Managers and agents on the mobile app (owner, 2026-12-29):** they record payments, send location points (the same 15-minute rule) and submit their day like collectors. Agents work with their own branch's members, managers with any branch's. They aren't tied to one phone. An agent's day is approved by a manager, a manager's by another manager; nobody approves their own. Approval ends only their mobile sessions (the desktop stays signed in) and mobile sign-in waits until tomorrow. Their trail shows at `GET /api/v1/collectors/{staffId}/locations` like a collector's.
 - **Requests:** a collector's access token works like any staff token. Roles are read from the database on every request, so deactivating a collector cuts them off immediately.
 - **Branch rules:** a branch has at most **one active agent** and any number of collectors. Checked when adding staff, changing roles and reactivating (409); the branch row is locked during the check so two changes can't both pass. Deactivating an agent frees the branch for a new one.
 - **Roles:** `COLLECTOR` can't be combined with `MANAGER` or `AGENT` (400) when adding staff and when replacing roles.
@@ -317,8 +318,8 @@ Owner decisions 2026-11-15:
 
 1. **The collector closes the day** with `POST /api/v1/collectors/me/submissions`. The app first sends every payment still in its 5-minute window (owner decision 2026-11-23). The submission covers **every payment not yet in a submission**, so a missed day is picked up: `COMPLETED` payments make up `expectedAmount`; `FAILED` ones are counted separately (`failedCount`, `failedAmount`) for the approver. Submitting again while waiting returns the same submission. The app must sync offline payments before submitting.
 2. **No more recording.** From then on, new payments (including offline ones) → 409 until the submission is approved. Retries of payments already saved still return them.
-3. **Approval.** The agent of the collector's branch (403 for another branch) or an manager counts the cash and approves with `countedAmount`. A handover transaction (`COLLECTOR_HANDOVER`, no member account) posts: debit **1010 Cash on Hand** with the cash counted, credit **1015 Cash with Collectors** with the expected amount, and credit **2030 Cash Overages (Suspense)** with any surplus. **No shortage is allowed** (owner decision 2026-11-23): a count below the expected cash is refused (409) and the submission stays waiting until the collector hands in the full amount. A day with nothing expected can be approved with 0, posting nothing. An approved submission is final (database trigger); approving again with the same amount returns it, a different amount → 409.
-4. **Sign-out.** Approval ends all the collector's sessions at once, and collector sign-in is refused (403) for the rest of the day the submission was made.
+3. **Approval.** The agent of the collector's branch (403 for another branch) or a manager counts the cash (an agent's or manager's own day: a manager, never themselves) and approves with `countedAmount`. A handover transaction (`COLLECTOR_HANDOVER`, no member account) posts: debit **1010 Cash on Hand** with the cash counted, credit **1015 Cash with Collectors** with the expected amount, and credit **2030 Cash Overages (Suspense)** with any surplus. **No shortage is allowed** (owner decision 2026-11-23): a count below the expected cash is refused (409) and the submission stays waiting until the collector hands in the full amount. A day with nothing expected can be approved with 0, posting nothing. An approved submission is final (database trigger); approving again with the same amount returns it, a different amount → 409.
+4. **Sign-out.** Approval ends all the collector's sessions at once, and mobile sign-in is refused (403) for the rest of the day the submission was made. For an agent or manager only the mobile sessions end; the desktop keeps working.
 
 
 ## Financial settings
@@ -588,3 +589,4 @@ A history, in the words of the time: the role ADMINISTRATOR is called MANAGER si
 - **Financial settings endpoints (2026-12-28):** `GET /api/v1/financial-settings` for managers and agents and `PUT` for managers, over the existing settings service; asked for by the desktop app.
 - **Financial settings first (2026-12-28, V54):** the settings start empty and every change except staff, branches, sign-in and the settings themselves waits (409 `FINANCIAL_SETTINGS_NOT_SET`) until a manager saves them; the credit union chooses the withdrawal fee (on or off, flat or percentage) and every limit.
 - **Collector trail fix (2026-12-28):** `GET /api/v1/collectors/{staffId}/locations` answered 500 for a day with location points but no payments; it now answers the points.
+- **Managers and agents on the mobile app (2026-12-29):** the mobile sign-in accepts every role, and `/api/v1/collectors/me/**` serves managers and agents too (agents their own branch, managers any branch); their days are approved by a manager, never themselves. The desktop sign-in still refuses collectors, with a clearer message.

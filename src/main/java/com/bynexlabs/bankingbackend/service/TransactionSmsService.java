@@ -3,6 +3,7 @@ package com.bynexlabs.bankingbackend.service;
 import com.bynexlabs.bankingbackend.DTO.rabbitMQ.TransactionSmsEvent;
 import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.constant.AccountType;
+import com.bynexlabs.bankingbackend.interfaces.SmsInterface;
 import com.bynexlabs.bankingbackend.models.AmortizationSchedule;
 import com.bynexlabs.bankingbackend.models.LoanAccount;
 import com.bynexlabs.bankingbackend.models.MemberAccount;
@@ -19,6 +20,7 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -103,14 +105,34 @@ public class TransactionSmsService {
 
     /** An approved loan paid into the member's account (owner decisions 2026-11-24). */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void loanPaidIn(Transaction transaction, MemberAccount account, LoanAccount loan, AmortizationSchedule first) {
-        BigDecimal fee = transaction.getFeeAmount();
-        String feePart = fee == null || fee.signum() == 0 ? "" : " Processing fee: " + money(fee) + ".";
-        send(transaction, account, "Your loan of " + money(transaction.getAmount()) + " was paid into your " + describe(account)
-                + " on " + when(transaction) + "." + feePart + " To repay: " + money(loan.getPrincipalAmount().add(loan.getTotalInterest()))
-                + " in " + loan.getTermMonths() + " monthly installment(s), taken from this account; the first, "
-                + money(first.getExpectedTotal()) + ", on " + first.getDueDate().format(DAY) + ". New balance: "
-                + money(account.getCurrentBalance()) + ref(transaction));
+    public void loanPaidIn(Transaction transaction, MemberAccount account, LoanAccount loan,
+                           List<AmortizationSchedule> installments) {
+        AmortizationSchedule first = installments.get(0);
+        AmortizationSchedule last = installments.get(installments.size() - 1);
+        BigDecimal fee = transaction.getFeeAmount() == null ? BigDecimal.ZERO : transaction.getFeeAmount();
+        String feePart = fee.signum() == 0 ? "." : " after the " + money(fee) + " processing fee.";
+        // Owner, 2026-12-30: the interest, the monthly payment and the total due by the end.
+        send(transaction, account, "Your loan of " + money(loan.getPrincipalAmount()) + " has been approved. "
+                + money(transaction.getAmount().subtract(fee)) + " was paid into your " + describe(account) + " on "
+                + when(transaction) + feePart
+                + " Interest: " + money(loan.getTotalInterest()) + " (" + percent(loan.getCurrentInterestRate()) + " a year)."
+                + " Monthly payment: " + money(first.getExpectedTotal()) + " for " + loan.getTermMonths() + " month(s)"
+                + lastPaymentIfDifferent(first, last) + ", taken from this account from "
+                + first.getDueDate().format(DAY) + "."
+                + " Total to pay by " + last.getDueDate().format(DAY) + ": "
+                + money(loan.getPrincipalAmount().add(loan.getTotalInterest())) + "."
+                + " New balance: " + money(account.getCurrentBalance()) + ref(transaction));
+    }
+
+    // Installments are rounded down to the pesewa and the last one carries the rest (LoanRules).
+    private static String lastPaymentIfDifferent(AmortizationSchedule first, AmortizationSchedule last) {
+        return first == last || first.getExpectedTotal().compareTo(last.getExpectedTotal()) == 0 ? ""
+                : " (the last " + money(last.getExpectedTotal()) + ")";
+    }
+
+    /** A stored yearly rate such as 0.1250 as "12.5%". */
+    private static String percent(BigDecimal rate) {
+        return rate.movePointRight(2).stripTrailingZeros().toPlainString() + "%";
     }
 
     /**
@@ -138,7 +160,7 @@ public class TransactionSmsService {
                 TransactionSmsEvent.builder()
                         .transactionId(transaction.getId())
                         .phoneNumber(phone)
-                        .message(message)
+                        .message(SmsInterface.dear(account.getMember().getFirstName(), message))
                         .build());
     }
 

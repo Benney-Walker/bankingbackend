@@ -180,7 +180,7 @@ class StaffServiceTest {
         assertThat(sms.getValue().getStaffId()).isEqualTo("900100");
         assertThat(sms.getValue().getPhoneNumber()).isEqualTo("0201234567");
         // Owner decisions 2026-11-24/28: the SMS links to the password reset website with the staff ID filled in.
-        assertThat(sms.getValue().getMessage()).isEqualTo("Hello KOFI, you've been added as staff at Tarkwa branch. "
+        assertThat(sms.getValue().getMessage()).isEqualTo("Dear KOFI, you've been added as staff at Tarkwa branch. "
                 + "Your staff ID is 900100. Set your password at https://reset.example/password-reset?staffId=900100 "
                 + "before you sign in.");
     }

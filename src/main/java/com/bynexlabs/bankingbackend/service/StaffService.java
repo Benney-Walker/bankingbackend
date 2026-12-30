@@ -25,6 +25,7 @@ import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.SessionEndReason;
 import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.exception.UnauthorizedException;
+import com.bynexlabs.bankingbackend.interfaces.SmsInterface;
 import com.bynexlabs.bankingbackend.models.Branch;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.models.StaffRoles;
@@ -375,11 +376,12 @@ public class StaffService {
     }
 
     // Owner-chosen wording, 2026-11-15; the reset link replaced "through password reset" on
-    // 2026-11-24. Since 2026-11-28 it points at the separate password reset website.
+    // 2026-11-24. Since 2026-11-28 it points at the separate password reset website, and since
+    // 2026-12-30 it opens "Dear" like every SMS.
     static String welcomeSms(String firstName, String branchName, String staffId, String resetLink) {
-        return "Hello " + firstName.trim() + ", you've been added as staff at " + branchName.trim()
+        return SmsInterface.dear(firstName, "You've been added as staff at " + branchName.trim()
                 + " branch. Your staff ID is " + staffId
-                + ". Set your password at " + resetLink + " before you sign in.";
+                + ". Set your password at " + resetLink + " before you sign in.");
     }
 
     /**

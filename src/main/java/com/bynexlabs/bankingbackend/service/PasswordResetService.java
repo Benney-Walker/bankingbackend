@@ -77,7 +77,7 @@ public class PasswordResetService {
         resetCode.setCreatedAt(now);
         resetCode.setSent(false);
 
-        SmsResponse sms = smsService.sendSms(resetMessage(code), staff.getPhoneNumber());
+        SmsResponse sms = smsService.sendSms(resetMessage(staff.getFirstName(), code), staff.getPhoneNumber());
         if (sms == null || !sms.isSuccess()) {
             log.warn("Password reset SMS could not be sent for staff {}", staffId);
             resetCodeRepo.save(resetCode);
@@ -145,9 +145,9 @@ public class PasswordResetService {
         sessionService.endAllSessions(staff.getId(), SessionEndReason.PASSWORD_RESET);
     }
 
-    // Wording approved by the owner (2026-11-07).
-    static String resetMessage(String code) {
-        return "Your password reset code is " + code + ". It expires in "
-                + CODE_VALIDITY.toMinutes() + " minutes. Do not share it with anyone.";
+    // Wording approved by the owner (2026-11-07); "Dear {first name}" since 2026-12-30.
+    static String resetMessage(String firstName, String code) {
+        return SmsInterface.dear(firstName, "Your password reset code is " + code + ". It expires in "
+                + CODE_VALIDITY.toMinutes() + " minutes. Do not share it with anyone.");
     }
 }

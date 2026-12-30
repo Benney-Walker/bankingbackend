@@ -172,8 +172,8 @@ class PasswordResetServiceTest {
 
     @Test
     void approvedSmsWording() {
-        assertThat(PasswordResetService.resetMessage("482913"))
-                .isEqualTo("Your password reset code is 482913. It expires in 10 minutes. Do not share it with anyone.");
+        assertThat(PasswordResetService.resetMessage("KOFI", "482913"))
+                .isEqualTo("Dear KOFI, your password reset code is 482913. It expires in 10 minutes. Do not share it with anyone.");
     }
 
     // --- step 2: confirm the code ---

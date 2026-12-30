@@ -15,6 +15,7 @@ import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
+import com.bynexlabs.bankingbackend.interfaces.SmsInterface;
 import com.bynexlabs.bankingbackend.models.Member;
 import com.bynexlabs.bankingbackend.models.MemberUpdateProposal;
 import com.bynexlabs.bankingbackend.models.Staff;
@@ -126,7 +127,7 @@ public class MemberUpdateProposalService {
                 MemberSmsEvent.builder()
                         .memberId(memberId)
                         .phoneNumber(proposal.getPhoneNumber())
-                        .message(DETAILS_UPDATED_SMS)
+                        .message(SmsInterface.dear(proposal.getMember().getFirstName(), DETAILS_UPDATED_SMS))
                         .build());
         return MemberUpdateProposalResponse.from(proposal);
     }

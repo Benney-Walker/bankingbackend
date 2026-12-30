@@ -1,5 +1,6 @@
 package com.bynexlabs.bankingbackend.Repository;
 
+import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.models.Staff;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -67,6 +68,13 @@ public interface StaffRepo extends JpaRepository<Staff, UUID> {
     Optional<Staff> lockById(@Param("id") UUID id);
 
     List<Staff> findByBranch_Id(UUID branchId);
+
+    /** Active staff holding a role, e.g. who gets the morning notice about missed days. */
+    @Query("""
+            select distinct s from Staff s join s.roles r
+            where r.role = :role and s.staffStatus = com.bynexlabs.bankingbackend.constant.StaffStatus.ACTIVE
+            """)
+    List<Staff> findActiveWithRole(@Param("role") Roles role);
 
     boolean existsByFirstNameAndLastNameAndDateOfBirth(
             String firstName, String lastName, LocalDate dateOfBirth

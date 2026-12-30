@@ -42,13 +42,34 @@ class ScheduledJobsTest {
     @Mock
     private CollectorPaymentApplier collectorPaymentApplier;
 
+    @Mock
+    private CollectorSubmissionService collectorSubmissionService;
+
     private ScheduledJobs jobs;
 
     @BeforeEach
     void setUp() {
         jobs = new ScheduledJobs(auditLogService, loanAccountRepo, repaymentService, transactionRepo,
-                collectorPaymentApplier);
+                collectorPaymentApplier, collectorSubmissionService);
         jobs.clock = Clock.fixed(NOW.atZone(ACCRA).toInstant(), ACCRA);
+    }
+
+    // Owner, 2026-12-30: the evening reminder and the morning notice run for today's date, and a
+    // failure is only logged.
+    @Test
+    void reminderAndNoticeRunForToday() {
+        jobs.remindCollectorsToSubmit();
+        jobs.noticeMissedCollectorDays();
+
+        verify(collectorSubmissionService).remindUnsubmitted(NOW.toLocalDate());
+        verify(collectorSubmissionService).noticeMissedDays(NOW.toLocalDate());
+    }
+
+    @Test
+    void aFailedReminderIsOnlyLogged() {
+        when(collectorSubmissionService.remindUnsubmitted(NOW.toLocalDate())).thenThrow(new IllegalStateException("down"));
+
+        jobs.remindCollectorsToSubmit();
     }
 
     @Test

@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -37,8 +38,42 @@ public class ScheduledJobs {
 
     private final CollectorPaymentApplier collectorPaymentApplier;
 
+    private final CollectorSubmissionService collectorSubmissionService;
+
     /** Replaceable in tests. */
     Clock clock = Clock.system(ZoneId.of("Africa/Accra"));
+
+    /**
+     * Evening reminder (owner, 2026-12-30): texts collectors who still have payments not yet
+     * submitted. app.collector.submission-reminder-cron, default 19:00 Africa/Accra.
+     */
+    @Scheduled(cron = "${app.collector.submission-reminder-cron:0 0 19 * * *}", zone = "Africa/Accra")
+    public void remindCollectorsToSubmit() {
+        try {
+            int texted = collectorSubmissionService.remindUnsubmitted(LocalDate.now(clock));
+            if (texted > 0) {
+                log.info("Submission reminder: {} collector(s) texted", texted);
+            }
+        } catch (RuntimeException e) {
+            log.error("Submission reminder failed; it runs again tomorrow", e);
+        }
+    }
+
+    /**
+     * Morning notice (owner, 2026-12-30): tells branch agents and managers which collectors left a
+     * day unsubmitted. app.collector.missed-day-notice-cron, default 07:00 Africa/Accra.
+     */
+    @Scheduled(cron = "${app.collector.missed-day-notice-cron:0 0 7 * * *}", zone = "Africa/Accra")
+    public void noticeMissedCollectorDays() {
+        try {
+            int texted = collectorSubmissionService.noticeMissedDays(LocalDate.now(clock));
+            if (texted > 0) {
+                log.info("Missed-day notice: {} staff member(s) texted", texted);
+            }
+        } catch (RuntimeException e) {
+            log.error("Missed-day notice failed; it runs again tomorrow", e);
+        }
+    }
 
     /** Deletes audit log entries older than 7 years, once a day (owner decision 2026-11-24). */
     @Scheduled(cron = "${app.audit.retention-cron:0 15 4 * * *}", zone = "Africa/Accra")

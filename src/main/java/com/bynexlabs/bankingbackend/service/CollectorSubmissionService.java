@@ -4,16 +4,19 @@ import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentResponse;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorSubmissionResponse;
 import com.bynexlabs.bankingbackend.DTO.collector.UnsubmittedCollectionResponse;
+import com.bynexlabs.bankingbackend.DTO.rabbitMQ.StaffSmsEvent;
 import com.bynexlabs.bankingbackend.Repository.CollectorSubmissionRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
 import com.bynexlabs.bankingbackend.Utility.MoneyRules;
+import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.constant.AmountPart;
 import com.bynexlabs.bankingbackend.constant.CollectorSubmissionStatus;
 import com.bynexlabs.bankingbackend.constant.ErrorCode;
 import com.bynexlabs.bankingbackend.constant.PostingEvent;
 import com.bynexlabs.bankingbackend.constant.Roles;
 import com.bynexlabs.bankingbackend.constant.SessionEndReason;
+import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionChannel;
 import com.bynexlabs.bankingbackend.constant.TransactionStatus;
 import com.bynexlabs.bankingbackend.constant.TransactionType;
@@ -21,6 +24,7 @@ import com.bynexlabs.bankingbackend.exception.BadRequestException;
 import com.bynexlabs.bankingbackend.exception.ConflictException;
 import com.bynexlabs.bankingbackend.exception.ForbiddenException;
 import com.bynexlabs.bankingbackend.exception.ResourceNotFoundException;
+import com.bynexlabs.bankingbackend.interfaces.SmsInterface;
 import com.bynexlabs.bankingbackend.models.CollectorSubmission;
 import com.bynexlabs.bankingbackend.models.Staff;
 import com.bynexlabs.bankingbackend.models.Transaction;
@@ -38,10 +42,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Collector daily cash submission (owner decisions 2026-11-15):
@@ -63,6 +70,9 @@ public class CollectorSubmissionService {
 
     private static final int MAX_PAGE_SIZE = 100;
 
+    // At most this many collectors are named in one missed-day notice; the rest are counted.
+    private static final int NOTICE_MAX_COLLECTORS = 5;
+
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     private final CollectorSubmissionRepo submissionRepo;
@@ -76,6 +86,8 @@ public class CollectorSubmissionService {
     private final PostingService postingService;
 
     private final SessionService sessionService;
+
+    private final OutboxService outboxService;
 
     /** Replaceable in tests. */
     Clock clock = Clock.system(ZoneId.of("Africa/Accra"));
@@ -239,6 +251,94 @@ public class CollectorSubmissionService {
             rows = transactionRepo.unsubmittedCollectionsInBranch(viewer.getBranch().getId());
         }
         return rows.stream().map(UnsubmittedCollectionResponse::fromRow).toList();
+    }
+
+    /**
+     * The evening reminder (owner, 2026-12-30): texts every active collector who still has payments
+     * not yet submitted, today's or earlier days', what's waiting. Returns how many were texted.
+     */
+    @Transactional
+    public int remindUnsubmitted(LocalDate today) {
+        Map<String, List<UnsubmittedCollectionResponse>> byCollector = byCollector(unsubmittedUpTo(today));
+        int texted = 0;
+        for (Map.Entry<String, List<UnsubmittedCollectionResponse>> entry : byCollector.entrySet()) {
+            Optional<Staff> collector = staffRepo.findByStaffId(entry.getKey())
+                    .filter(staff -> staff.getStaffStatus() == StaffStatus.ACTIVE);
+            if (collector.isPresent()) {
+                String days = entry.getValue().stream().map(day -> "GHS " + MoneyMovementService.ghs(day.amount())
+                        + " from " + day.paymentCount() + " payment(s) " + onDay(day.date(), today))
+                        .collect(Collectors.joining("; "));
+                textStaff(collector.get(), "You have payments not yet submitted: " + days
+                        + ". Submit each day in the Cash Client app.");
+                texted++;
+            }
+        }
+        return texted;
+    }
+
+    /**
+     * The morning notice (owner, 2026-12-30): tells each branch's active agent about their branch's
+     * collectors, and every active manager about all branches, who left a day before today
+     * unsubmitted. Returns how many staff were texted.
+     */
+    @Transactional
+    public int noticeMissedDays(LocalDate today) {
+        List<UnsubmittedCollectionResponse> missed = unsubmittedUpTo(today.minusDays(1));
+        if (missed.isEmpty()) {
+            return 0;
+        }
+        int texted = 0;
+        for (Staff manager : staffRepo.findActiveWithRole(Roles.MANAGER)) {
+            textStaff(manager, missedDaysMessage(missed, today));
+            texted++;
+        }
+        for (Staff agent : staffRepo.findActiveWithRole(Roles.AGENT)) {
+            List<UnsubmittedCollectionResponse> ownBranch = missed.stream()
+                    .filter(row -> agent.getBranch() != null && row.branchId().equals(agent.getBranch().getId()))
+                    .toList();
+            if (!ownBranch.isEmpty() && !agent.holds(Roles.MANAGER)) {
+                textStaff(agent, missedDaysMessage(ownBranch, today));
+                texted++;
+            }
+        }
+        return texted;
+    }
+
+    private static String missedDaysMessage(List<UnsubmittedCollectionResponse> rows, LocalDate today) {
+        List<String> lines = byCollector(rows).values().stream().map(days -> {
+            UnsubmittedCollectionResponse first = days.get(0);
+            BigDecimal total = days.stream().map(UnsubmittedCollectionResponse::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            String dates = days.stream().map(day -> onDay(day.date(), today)).collect(Collectors.joining(", "));
+            return first.collectorName() + " (" + first.collectorStaffId() + "), GHS " + MoneyMovementService.ghs(total)
+                    + " " + dates;
+        }).toList();
+        String named = String.join("; ", lines.subList(0, Math.min(lines.size(), NOTICE_MAX_COLLECTORS)));
+        String more = lines.size() > NOTICE_MAX_COLLECTORS ? "; and " + (lines.size() - NOTICE_MAX_COLLECTORS) + " more" : "";
+        return "These collectors haven't submitted: " + named + more + ". See Not yet submitted in Cash Client.";
+    }
+
+    private List<UnsubmittedCollectionResponse> unsubmittedUpTo(LocalDate lastDay) {
+        return transactionRepo.unsubmittedCollections().stream().map(UnsubmittedCollectionResponse::fromRow)
+                .filter(row -> !row.date().isAfter(lastDay)).toList();
+    }
+
+    private static Map<String, List<UnsubmittedCollectionResponse>> byCollector(List<UnsubmittedCollectionResponse> rows) {
+        return rows.stream().collect(Collectors.groupingBy(UnsubmittedCollectionResponse::collectorStaffId,
+                LinkedHashMap::new, Collectors.toList()));
+    }
+
+    private static String onDay(LocalDate day, LocalDate today) {
+        return day.equals(today) ? "today" : "on " + day.format(DAY);
+    }
+
+    // Sent through the outbox after this transaction commits, like every staff SMS.
+    private void textStaff(Staff staff, String message) {
+        outboxService.enqueue(RabbitMQConfig.EXCHANGE_NAME, RabbitMQConfig.STAFF_SMS_ROUTING_KEY,
+                StaffSmsEvent.builder()
+                        .staffId(staff.getStaffId())
+                        .phoneNumber(staff.getPhoneNumber())
+                        .message(SmsInterface.dear(staff.getFirstName(), message))
+                        .build());
     }
 
     /** Administrators see every branch; agents only their own branch's collectors. Default: waiting ones. */

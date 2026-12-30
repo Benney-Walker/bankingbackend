@@ -1,6 +1,9 @@
 package com.bynexlabs.bankingbackend.service;
 
+import com.bynexlabs.bankingbackend.DTO.rabbitMQ.StaffSmsEvent;
+import com.bynexlabs.bankingbackend.config.RabbitMQConfig;
 import com.bynexlabs.bankingbackend.constant.Roles;
+import com.bynexlabs.bankingbackend.constant.StaffStatus;
 import com.bynexlabs.bankingbackend.models.StaffRoles;
 import java.util.ArrayList;
 import com.bynexlabs.bankingbackend.DTO.CreationResult;
@@ -50,6 +53,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -72,6 +76,9 @@ class CollectorSubmissionServiceTest {
     private PostingService postingService;
     @Mock
     private SessionService sessionService;
+
+    @Mock
+    private OutboxService outboxService;
 
     private CollectorSubmissionService service;
 
@@ -360,6 +367,78 @@ class CollectorSubmissionServiceTest {
 
         assertThat(service.unsubmittedCollections(null, administrator, true)).isEmpty();
         verify(transactionRepo, never()).unsubmittedCollectionsInBranch(any());
+    }
+
+    // --- evening reminder and morning notice (owner, 2026-12-30) ----------------------------
+
+    private static Object[] rowIn(Branch branch, String staffId, String first, LocalDate day, String amount) {
+        return new Object[] {staffId, first, "ASARE", branch.getId(), branch.getName(), Date.valueOf(day), 2L,
+                new BigDecimal(amount), 0L, BigDecimal.ZERO};
+    }
+
+    private List<StaffSmsEvent> texts(int count) {
+        ArgumentCaptor<StaffSmsEvent> events = ArgumentCaptor.forClass(StaffSmsEvent.class);
+        verify(outboxService, times(count)).enqueue(eq(RabbitMQConfig.EXCHANGE_NAME),
+                eq(RabbitMQConfig.STAFF_SMS_ROUTING_KEY), events.capture());
+        return events.getAllValues();
+    }
+
+    @Test
+    void theEveningReminderTextsACollectorEveryDayStillWaiting() {
+        collector.setStaffStatus(StaffStatus.ACTIVE);
+        collector.setFirstName("KOFI");
+        collector.setPhoneNumber("0241234567");
+        when(transactionRepo.unsubmittedCollections()).thenReturn(List.<Object[]>of(
+                rowIn(tarkwa, "900110", "KOFI", YESTERDAY, "200"), rowIn(tarkwa, "900110", "KOFI", TODAY, "50")));
+        when(staffRepo.findByStaffId("900110")).thenReturn(Optional.of(collector));
+
+        assertThat(service.remindUnsubmitted(TODAY)).isEqualTo(1);
+
+        StaffSmsEvent sms = texts(1).get(0);
+        assertThat(sms.getPhoneNumber()).isEqualTo("0241234567");
+        assertThat(sms.getMessage()).isEqualTo("Dear KOFI, you have payments not yet submitted: GHS 200.00 from 2 "
+                + "payment(s) on 14 Nov 2026; GHS 50.00 from 2 payment(s) today. Submit each day in the Cash Client app.");
+    }
+
+    @Test
+    void anInactiveCollectorIsNotReminded() {
+        collector.setStaffStatus(StaffStatus.INACTIVE);
+        when(transactionRepo.unsubmittedCollections()).thenReturn(List.<Object[]>of(
+                rowIn(tarkwa, "900110", "KOFI", TODAY, "50")));
+        when(staffRepo.findByStaffId("900110")).thenReturn(Optional.of(collector));
+
+        assertThat(service.remindUnsubmitted(TODAY)).isZero();
+        verifyNoInteractions(outboxService);
+    }
+
+    @Test
+    void theMorningNoticeGoesToTheBranchAgentAndEveryManager() {
+        administrator.setStaffStatus(StaffStatus.ACTIVE);
+        administrator.setFirstName("AMA");
+        agent.setFirstName("YAW");
+        otherAgent.setFirstName("ESI");
+        when(transactionRepo.unsubmittedCollections()).thenReturn(List.<Object[]>of(
+                rowIn(tarkwa, "900110", "KOFI", YESTERDAY, "200"), rowIn(takoradi, "900111", "ABENA", TODAY, "30")));
+        when(staffRepo.findActiveWithRole(Roles.MANAGER)).thenReturn(List.of(administrator));
+        when(staffRepo.findActiveWithRole(Roles.AGENT)).thenReturn(List.of(agent, otherAgent));
+
+        assertThat(service.noticeMissedDays(TODAY)).isEqualTo(2);
+
+        List<StaffSmsEvent> sms = texts(2);
+        assertThat(sms.get(0).getMessage()).isEqualTo("Dear AMA, these collectors haven't submitted: KOFI ASARE "
+                + "(900110), GHS 200.00 on 14 Nov 2026. See Not yet submitted in Cash Client.");
+        assertThat(sms.get(1).getStaffId()).isEqualTo("900105");
+        assertThat(sms.get(1).getMessage()).startsWith("Dear YAW, these collectors haven't submitted: KOFI ASARE");
+    }
+
+    @Test
+    void noMissedDayNoNotice() {
+        when(transactionRepo.unsubmittedCollections()).thenReturn(List.<Object[]>of(
+                rowIn(tarkwa, "900110", "KOFI", TODAY, "50")));
+
+        assertThat(service.noticeMissedDays(TODAY)).isZero();
+        verifyNoInteractions(outboxService);
+        verify(staffRepo, never()).findActiveWithRole(any());
     }
 
     // Owner decision 2026-11-23: no shortage is allowed; the day stays waiting until the full cash is in.

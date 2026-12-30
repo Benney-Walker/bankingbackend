@@ -108,7 +108,7 @@ class CollectorSubmissionServiceTest {
     @BeforeEach
     void setUp() {
         service = new CollectorSubmissionService(submissionRepo, transactionRepo, transactionService, staffRepo,
-                postingService, sessionService);
+                postingService, sessionService, outboxService);
         service.clock = Clock.fixed(NOW.atZone(ACCRA).toInstant(), ACCRA);
         lenient().when(staffRepo.lockById(collector.getId())).thenReturn(Optional.of(collector));
         lenient().when(submissionRepo.save(any(CollectorSubmission.class))).thenAnswer(invocation -> invocation.getArgument(0));

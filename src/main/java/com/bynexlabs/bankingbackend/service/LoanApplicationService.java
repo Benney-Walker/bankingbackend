@@ -290,7 +290,7 @@ public class LoanApplicationService {
         application.setReviewedAt(now);
         application.setUpdatedAt(now);
 
-        transactionSmsService.loanPaidIn(payout, account, loan, installments.get(0));
+        transactionSmsService.loanPaidIn(payout, account, loan, installments);
         auditLogService.recordAs(admin.getStaffId(), AuditAction.LOAN_APPROVED, AuditTargetType.LOAN_APPLICATION,
                 application.getId().toString(), "Approved GHS " + MoneyMovementService.ghs(amount) + " of GHS "
                         + MoneyMovementService.ghs(application.getRequestedAmount()) + " for " + months + " months; fee GHS "

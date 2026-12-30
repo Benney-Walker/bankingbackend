@@ -169,7 +169,8 @@ class MemberUpdateProposalServiceTest {
         ArgumentCaptor<MemberSmsEvent> sms = ArgumentCaptor.forClass(MemberSmsEvent.class);
         verify(outboxService).enqueue(eq(RabbitMQConfig.EXCHANGE_NAME), eq(RabbitMQConfig.MEMBER_SMS_ROUTING_KEY), sms.capture());
         assertThat(sms.getValue().getPhoneNumber()).isEqualTo("0249999999");
-        assertThat(sms.getValue().getMessage()).isEqualTo(MemberUpdateProposalService.DETAILS_UPDATED_SMS);
+        assertThat(sms.getValue().getMessage()).isEqualTo("Dear " + member.getFirstName().trim() + ", your member "
+                + "details have been updated. If you didn't ask for this change, please contact your branch.");
         verify(auditLogService).record(AuditAction.MEMBER_UPDATE_APPROVED, AuditTargetType.MEMBER, member.getId(),
                 "Request " + proposal.getId());
     }

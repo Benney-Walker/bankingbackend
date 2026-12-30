@@ -147,7 +147,7 @@ class CollectorPaymentServiceTest {
         assertThat(transaction.getUpdatedAt()).isEqualTo(PHONE_UPDATED);
         assertThat(transaction.getReceivedAt()).isEqualTo(NOW);
         verify(applier).apply(transaction);
-        verify(submissionService).requireCreatedAfterLastSubmission(collector, PHONE_CREATED);
+        verify(submissionService).requireDayNotSubmitted(collector, PHONE_CREATED);
         verify(locationService).requireRecentLocation(collector, PHONE_CREATED);
         assertThat(response.createdAt()).isEqualTo(PHONE_CREATED);
         assertThat(response.receivedAt()).isEqualTo(NOW);
@@ -233,7 +233,7 @@ class CollectorPaymentServiceTest {
     void paymentCreatedBeforeTheLastSubmissionIsRefused() {
         org.mockito.Mockito.doThrow(new ConflictException(ErrorCode.PAYMENT_BEFORE_SUBMISSION,
                 "This payment was recorded before your submission"))
-                .when(submissionService).requireCreatedAfterLastSubmission(collector, PHONE_CREATED);
+                .when(submissionService).requireDayNotSubmitted(collector, PHONE_CREATED);
 
         assertThatThrownBy(() -> service.record(payment(CollectorPaymentType.SAVINGS, "1000000002", "20"), collector))
                 .isInstanceOf(ConflictException.class);

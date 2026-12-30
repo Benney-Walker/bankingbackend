@@ -122,7 +122,7 @@ public class CollectorPaymentService {
         // Once the collector has submitted for the day, nothing more can be recorded.
         submissionService.requireCanRecord(collector);
         // A payment from a day already handed in can't be added afterwards.
-        submissionService.requireCreatedAfterLastSubmission(collector, request.getCreatedAt());
+        submissionService.requireDayNotSubmitted(collector, request.getCreatedAt());
         // Owner decision 2026-11-23: no location near the time of the payment, no payment.
         locationService.requireRecentLocation(collector, request.getCreatedAt());
 

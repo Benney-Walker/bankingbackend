@@ -18,6 +18,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -56,6 +57,10 @@ public class CollectorSubmission {
 
     @Column(name = "submitted_at", nullable = false, updatable = false)
     private LocalDateTime submittedAt;
+
+    /** The day the submission covers (V55; owner, 2026-12-30: one submission per day). */
+    @Column(name = "collection_date", nullable = false, updatable = false)
+    private LocalDate collectionDate;
 
     /** COMPLETED payments included. */
     @Column(name = "payment_count", nullable = false)

@@ -5,7 +5,9 @@ import com.bynexlabs.bankingbackend.DTO.collector.CollectorDaySummary;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorMemberResponse;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentRequest;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentResponse;
+import com.bynexlabs.bankingbackend.DTO.collector.CollectorSubmissionRequest;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorSubmissionResponse;
+import com.bynexlabs.bankingbackend.DTO.collector.UnsubmittedCollectionResponse;
 import com.bynexlabs.bankingbackend.DTO.location.LocationBatchRequest;
 import com.bynexlabs.bankingbackend.DTO.location.LocationBatchResponse;
 import com.bynexlabs.bankingbackend.Utility.AuthenticatedStaffProvider;
@@ -87,14 +89,24 @@ public class CollectorController {
     }
 
     /**
-     * Closes the day: submits every payment not yet handed in, for the branch's agent or an
-     * administrator to count and approve. No more payments can be recorded after this. Sending it
-     * again while waiting returns the same submission.
+     * Closes one day: today, or with {@code date} an earlier day the collector missed (owner,
+     * 2026-12-30: one submission per day). Submits that day's payments not yet handed in, for the
+     * branch's agent or a manager to count and approve. No more payments can be recorded for that
+     * day after this. Sending it again while waiting returns the same submission. The body is
+     * optional.
      */
     @PostMapping("/submissions")
-    public ResponseEntity<CollectorSubmissionResponse> submitDay() {
-        CreationResult<CollectorSubmissionResponse> result = submissionService.submit(staffProvider.getStaff());
+    public ResponseEntity<CollectorSubmissionResponse> submitDay(
+            @RequestBody(required = false) CollectorSubmissionRequest request) {
+        CreationResult<CollectorSubmissionResponse> result = submissionService.submit(staffProvider.getStaff(),
+                request == null ? null : request.getDate());
         return result.toResponse("/api/v1/collectors/me/submissions/{submissionId}", result.body().submissionId());
+    }
+
+    /** The collector's days with payments not yet submitted, oldest first, each to submit on its own. */
+    @GetMapping("/unsubmitted-collections")
+    public List<UnsubmittedCollectionResponse> unsubmittedCollections() {
+        return submissionService.ownUnsubmittedCollections(staffProvider.getStaff());
     }
 
     /** One of the collector's own submissions with its payments (404 for anyone else's). */

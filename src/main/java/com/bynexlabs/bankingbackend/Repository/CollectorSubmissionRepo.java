@@ -11,23 +11,20 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface CollectorSubmissionRepo extends JpaRepository<CollectorSubmission, UUID> {
 
-    Optional<CollectorSubmission> findByCollector_IdAndStatus(UUID collectorId, CollectorSubmissionStatus status);
+    /** A collector's submission of one day (V55: one per day). */
+    Optional<CollectorSubmission> findByCollector_IdAndCollectionDate(UUID collectorId, LocalDate collectionDate);
 
-    boolean existsByCollector_IdAndStatus(UUID collectorId, CollectorSubmissionStatus status);
+    boolean existsByCollector_IdAndCollectionDate(UUID collectorId, LocalDate collectionDate);
 
-    /** An approved submission made on the given day: the collector is closed until the next one. */
-    boolean existsByCollector_IdAndStatusAndSubmittedAtGreaterThanEqualAndSubmittedAtLessThan(
-            UUID collectorId, CollectorSubmissionStatus status, LocalDateTime from, LocalDateTime to);
-
-    /** The collector's latest submission, whatever its status. */
-    Optional<CollectorSubmission> findFirstByCollector_IdOrderBySubmittedAtDesc(UUID collectorId);
+    boolean existsByCollector_IdAndCollectionDateAndStatus(UUID collectorId, LocalDate collectionDate,
+                                                          CollectorSubmissionStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from CollectorSubmission s where s.id = :id")

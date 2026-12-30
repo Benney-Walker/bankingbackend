@@ -5,6 +5,7 @@ import com.bynexlabs.bankingbackend.models.StaffRoles;
 import java.util.ArrayList;
 import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorSubmissionResponse;
+import com.bynexlabs.bankingbackend.DTO.collector.UnsubmittedCollectionResponse;
 import com.bynexlabs.bankingbackend.Repository.CollectorSubmissionRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
@@ -34,7 +35,9 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -118,7 +121,7 @@ class CollectorSubmissionServiceTest {
     private CollectorSubmission submittedBy(Staff submitter, String expected) {
         CollectorSubmission submission = CollectorSubmission.builder().id(UUID.randomUUID()).collector(submitter)
                 .branch(submitter.getBranch()).status(CollectorSubmissionStatus.SUBMITTED).submittedAt(NOW.minusMinutes(30))
-                .paymentCount(2).expectedAmount(new BigDecimal(expected)).failedCount(0).failedAmount(BigDecimal.ZERO)
+                .collectionDate(NOW.toLocalDate()).paymentCount(2).expectedAmount(new BigDecimal(expected)).failedCount(0).failedAmount(BigDecimal.ZERO)
                 .build();
         lenient().when(submissionRepo.lockById(submission.getId())).thenReturn(Optional.of(submission));
         return submission;
@@ -136,18 +139,27 @@ class CollectorSubmissionServiceTest {
 
     // --- submitting -----------------------------------------------------------------------
 
+    private static final LocalDate TODAY = NOW.toLocalDate();
+    private static final LocalDate YESTERDAY = TODAY.minusDays(1);
+
+    private void paymentsMadeOn(LocalDate day, Transaction... payments) {
+        when(transactionRepo.findUnsubmittedCollectorPaymentsMadeBetween(collector.getId(), day.atStartOfDay(),
+                day.plusDays(1).atStartOfDay())).thenReturn(List.of(payments));
+    }
+
     @Test
-    void submitCoversEveryUnsubmittedPaymentAndExpectsOnlyCompletedOnes() {
+    void submitCoversTodaysUnsubmittedPaymentsAndExpectsOnlyCompletedOnes() {
         Transaction first = payment("20", TransactionStatus.COMPLETED);
         Transaction second = payment("30.50", TransactionStatus.COMPLETED);
         Transaction failed = payment("15", TransactionStatus.FAILED);
-        when(transactionRepo.findUnsubmittedCollectorPayments(collector.getId())).thenReturn(List.of(first, second, failed));
+        paymentsMadeOn(TODAY, first, second, failed);
 
-        CreationResult<CollectorSubmissionResponse> result = service.submit(collector);
+        CreationResult<CollectorSubmissionResponse> result = service.submit(collector, null);
         CollectorSubmissionResponse response = result.body();
 
         assertThat(result.newlyCreated()).isTrue();
         assertThat(response.status()).isEqualTo(CollectorSubmissionStatus.SUBMITTED);
+        assertThat(response.collectionDate()).isEqualTo(TODAY);
         assertThat(response.paymentCount()).isEqualTo(2);
         assertThat(response.expectedAmount()).isEqualByComparingTo("50.50");
         assertThat(response.failedCount()).isEqualTo(1);
@@ -157,25 +169,54 @@ class CollectorSubmissionServiceTest {
         assertThat(failed.getCollectorSubmission()).isSameAs(first.getCollectorSubmission());
     }
 
+    // Owner, 2026-12-30: a missed day is submitted on its own, with only that day's payments.
+    @Test
+    void aMissedDayIsSubmittedOnItsOwn() {
+        paymentsMadeOn(YESTERDAY, payment("200", TransactionStatus.COMPLETED));
+
+        CollectorSubmissionResponse response = service.submit(collector, YESTERDAY).body();
+
+        assertThat(response.collectionDate()).isEqualTo(YESTERDAY);
+        assertThat(response.expectedAmount()).isEqualByComparingTo("200");
+        verify(transactionRepo, never()).findUnsubmittedCollectorPaymentsMadeBetween(collector.getId(),
+                TODAY.atStartOfDay(), TODAY.plusDays(1).atStartOfDay());
+    }
+
+    @Test
+    void anEarlierDayWithNothingToSubmitIsRefused() {
+        paymentsMadeOn(YESTERDAY);
+
+        assertThatThrownBy(() -> service.submit(collector, YESTERDAY))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("You have no payments from 14 Nov 2026 to submit");
+        verify(submissionRepo, never()).save(any());
+    }
+
+    @Test
+    void aDayThatHasntComeCantBeSubmitted() {
+        assertThatThrownBy(() -> service.submit(collector, TODAY.plusDays(1)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("You can't submit a day that hasn't come yet");
+    }
+
     // Owner, 2026-12-29: managers and agents record on the mobile app but submit no day.
     @Test
     void managersAndAgentsDontSubmitADay() {
-        assertThatThrownBy(() -> service.submit(agent))
+        assertThatThrownBy(() -> service.submit(agent, null))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Only collectors submit their day");
-        assertThatThrownBy(() -> service.submit(administrator))
+        assertThatThrownBy(() -> service.submit(administrator, null))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("Only collectors submit their day");
         verifyNoInteractions(submissionRepo);
     }
 
     @Test
-    void submittingAgainWhileWaitingReturnsTheSameSubmission() {
+    void submittingADayAgainWhileItWaitsReturnsTheSameSubmission() {
         CollectorSubmission open = submitted("40");
-        when(submissionRepo.findByCollector_IdAndStatus(collector.getId(), CollectorSubmissionStatus.SUBMITTED))
-                .thenReturn(Optional.of(open));
+        when(submissionRepo.findByCollector_IdAndCollectionDate(collector.getId(), TODAY)).thenReturn(Optional.of(open));
 
-        CreationResult<CollectorSubmissionResponse> result = service.submit(collector);
+        CreationResult<CollectorSubmissionResponse> result = service.submit(collector, null);
 
         assertThat(result.newlyCreated()).isFalse();
         assertThat(result.body().submissionId()).isEqualTo(open.getId());
@@ -188,53 +229,47 @@ class CollectorSubmissionServiceTest {
         Transaction pending = payment("20", TransactionStatus.PENDING);
         when(transactionRepo.findPendingCollectorPayments(collector.getId())).thenReturn(List.of(pending));
 
-        assertThatThrownBy(() -> service.submit(collector))
+        assertThatThrownBy(() -> service.submit(collector, null))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("Some of your payments are still being applied. Try again in a minute");
         verify(submissionRepo, never()).save(any());
     }
 
-    // Owner decision 2026-11-23: a payment can arrive any time before its day is submitted.
+    // Owner decisions 2026-11-23 and 2026-12-30: a payment can arrive any time before its day is submitted.
     @Test
-    void paymentCreatedBeforeTheLatestSubmissionIsRefused() {
-        CollectorSubmission last = CollectorSubmission.builder().id(UUID.randomUUID()).collector(collector)
-                .status(CollectorSubmissionStatus.APPROVED).submittedAt(LocalDateTime.of(2026, 11, 22, 18, 30)).build();
-        when(submissionRepo.findFirstByCollector_IdOrderBySubmittedAtDesc(collector.getId())).thenReturn(Optional.of(last));
+    void aPaymentFromADayAlreadySubmittedIsRefused() {
+        when(submissionRepo.existsByCollector_IdAndCollectionDate(collector.getId(), YESTERDAY)).thenReturn(true);
 
-        assertThatThrownBy(() -> service.requireCreatedAfterLastSubmission(collector, LocalDateTime.of(2026, 11, 22, 17, 0)))
+        assertThatThrownBy(() -> service.requireDayNotSubmitted(collector, YESTERDAY.atTime(17, 0)))
                 .isInstanceOf(ConflictException.class)
-                .hasMessage("This payment was recorded before your submission of 22 Nov 2026 18:30 and can't be added to it now. See the office");
-        service.requireCreatedAfterLastSubmission(collector, LocalDateTime.of(2026, 11, 22, 18, 31));
-    }
-
-    @Test
-    void anyPaymentIsAcceptedBeforeTheFirstSubmission() {
-        when(submissionRepo.findFirstByCollector_IdOrderBySubmittedAtDesc(collector.getId())).thenReturn(Optional.empty());
-
-        service.requireCreatedAfterLastSubmission(collector, LocalDateTime.of(2026, 1, 1, 9, 0));
+                .hasMessage("This payment was recorded on 14 Nov 2026, which you've already submitted, and can't be "
+                        + "added to it now. See the office");
+        service.requireDayNotSubmitted(collector, TODAY.atTime(9, 0));
     }
 
     @Test
     void cantSubmitAgainOnceTodayIsApproved() {
-        when(submissionRepo.existsByCollector_IdAndStatusAndSubmittedAtGreaterThanEqualAndSubmittedAtLessThan(
-                collector.getId(), CollectorSubmissionStatus.APPROVED, NOW.toLocalDate().atStartOfDay(),
-                NOW.toLocalDate().plusDays(1).atStartOfDay())).thenReturn(true);
+        CollectorSubmission approved = submitted("40");
+        approved.setStatus(CollectorSubmissionStatus.APPROVED);
+        when(submissionRepo.findByCollector_IdAndCollectionDate(collector.getId(), TODAY)).thenReturn(Optional.of(approved));
 
-        assertThatThrownBy(() -> service.submit(collector)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.submit(collector, null))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Your collections for today have already been approved");
     }
 
     @Test
     void aDayWithNoPaymentsCanStillBeClosed() {
-        CollectorSubmissionResponse response = service.submit(collector).body();
+        CollectorSubmissionResponse response = service.submit(collector, null).body();
 
         assertThat(response.paymentCount()).isZero();
         assertThat(response.expectedAmount()).isEqualByComparingTo("0");
     }
 
     @Test
-    void recordingIsRefusedAfterSubmitting() {
-        when(submissionRepo.existsByCollector_IdAndStatus(collector.getId(), CollectorSubmissionStatus.SUBMITTED))
-                .thenReturn(true);
+    void recordingIsRefusedAfterSubmittingToday() {
+        when(submissionRepo.existsByCollector_IdAndCollectionDateAndStatus(collector.getId(), TODAY,
+                CollectorSubmissionStatus.SUBMITTED)).thenReturn(true);
 
         assertThatThrownBy(() -> service.requireCanRecord(collector))
                 .isInstanceOf(ConflictException.class)
@@ -271,6 +306,60 @@ class CollectorSubmissionServiceTest {
         assertThat(handover.getValue().getIdempotencyKey()).isEqualTo("collector-handover-" + submission.getId());
         assertThat(handover.getValue().getMemberAccount()).isNull();
         verify(sessionService).endAllSessions(collector.getId(), SessionEndReason.DAILY_APPROVAL);
+    }
+
+    // Owner, 2026-12-30: approving an earlier, missed day doesn't stop today's collecting.
+    @Test
+    void approvingAMissedDayLeavesTheCollectorSignedIn() {
+        CollectorSubmission submission = submitted("50");
+        submission.setCollectionDate(TODAY.minusDays(1));
+        approverIs(agent);
+
+        CollectorSubmissionResponse response = service.approve(submission.getId(), new BigDecimal("50"), agent, false);
+
+        assertThat(response.status()).isEqualTo(CollectorSubmissionStatus.APPROVED);
+        verifyNoInteractions(sessionService);
+    }
+
+    // --- days not yet submitted (owner, 2026-12-30) --------------------------------------------
+
+    private static Object[] unsubmittedRow(String staffId, LocalDate day, long count, String amount) {
+        return new Object[] {staffId, "KOFI", "ASARE", UUID.randomUUID(), "Tarkwa", Date.valueOf(day), count,
+                new BigDecimal(amount), 0L, BigDecimal.ZERO};
+    }
+
+    @Test
+    void aCollectorSeesTheirUnsubmittedDays() {
+        when(transactionRepo.unsubmittedCollectionsOf(collector.getId()))
+                .thenReturn(List.<Object[]>of(unsubmittedRow("900110", YESTERDAY, 2, "200")));
+
+        List<UnsubmittedCollectionResponse> days = service.ownUnsubmittedCollections(collector);
+
+        assertThat(days).singleElement().satisfies(day -> {
+            assertThat(day.date()).isEqualTo(YESTERDAY);
+            assertThat(day.paymentCount()).isEqualTo(2);
+            assertThat(day.amount()).isEqualByComparingTo("200");
+            assertThat(day.collectorName()).isEqualTo("KOFI ASARE");
+        });
+    }
+
+    @Test
+    void anAgentSeesOnlyTheirBranchsUnsubmittedDays() {
+        when(transactionRepo.unsubmittedCollectionsInBranch(tarkwa.getId()))
+                .thenReturn(List.<Object[]>of(unsubmittedRow("900110", YESTERDAY, 2, "200")));
+
+        assertThat(service.unsubmittedCollections(null, agent, false)).hasSize(1);
+        assertThatThrownBy(() -> service.unsubmittedCollections(takoradi.getId(), agent, false))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("You can only see your own branch's collectors");
+    }
+
+    @Test
+    void aManagerSeesEveryBranchsUnsubmittedDays() {
+        when(transactionRepo.unsubmittedCollections()).thenReturn(List.of());
+
+        assertThat(service.unsubmittedCollections(null, administrator, true)).isEmpty();
+        verify(transactionRepo, never()).unsubmittedCollectionsInBranch(any());
     }
 
     // Owner decision 2026-11-23: no shortage is allowed; the day stays waiting until the full cash is in.

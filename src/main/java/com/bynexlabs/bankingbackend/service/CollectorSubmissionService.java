@@ -3,6 +3,7 @@ package com.bynexlabs.bankingbackend.service;
 import com.bynexlabs.bankingbackend.DTO.CreationResult;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorPaymentResponse;
 import com.bynexlabs.bankingbackend.DTO.collector.CollectorSubmissionResponse;
+import com.bynexlabs.bankingbackend.DTO.collector.UnsubmittedCollectionResponse;
 import com.bynexlabs.bankingbackend.Repository.CollectorSubmissionRepo;
 import com.bynexlabs.bankingbackend.Repository.StaffRepo;
 import com.bynexlabs.bankingbackend.Repository.TransactionRepo;
@@ -62,7 +63,7 @@ public class CollectorSubmissionService {
 
     private static final int MAX_PAGE_SIZE = 100;
 
-    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     private final CollectorSubmissionRepo submissionRepo;
 
@@ -81,24 +82,31 @@ public class CollectorSubmissionService {
 
     // --- collector side -----------------------------------------------------------------
 
-    /** Closes the collector's day. Submitting again while waiting returns the same submission. */
+    /**
+     * Closes one of the collector's days: today when no date is given, or an earlier day they
+     * missed (owner, 2026-12-30: one submission per day, each approved on its own). Submitting a
+     * day again while it waits returns the same submission.
+     */
     @Transactional
-    public CreationResult<CollectorSubmissionResponse> submit(Staff collector) {
+    public CreationResult<CollectorSubmissionResponse> submit(Staff collector, LocalDate date) {
         // Owner, 2026-12-29: managers and agents record on the mobile app but hand nothing in;
         // their payments go straight to the office's cash (CollectorPaymentApplier).
         if (!collector.holds(Roles.COLLECTOR)) {
             throw new ForbiddenException(ErrorCode.SUBMISSION_NOT_NEEDED, "Only collectors submit their day");
         }
         Staff locked = lockCollector(collector.getId());
-        Optional<CollectorSubmission> open = submissionRepo.findByCollector_IdAndStatus(locked.getId(),
-                CollectorSubmissionStatus.SUBMITTED);
-        if (open.isPresent()) {
-            return CreationResult.repeated(response(open.get(), false));
-        }
         LocalDateTime now = LocalDateTime.now(clock);
-        if (closedOn(locked.getId(), now.toLocalDate())) {
+        LocalDate day = date == null ? now.toLocalDate() : date;
+        if (day.isAfter(now.toLocalDate())) {
+            throw new BadRequestException(ErrorCode.SUBMISSION_DATE_IN_FUTURE, "You can't submit a day that hasn't come yet");
+        }
+        Optional<CollectorSubmission> earlier = submissionRepo.findByCollector_IdAndCollectionDate(locked.getId(), day);
+        if (earlier.isPresent()) {
+            if (earlier.get().getStatus() == CollectorSubmissionStatus.SUBMITTED) {
+                return CreationResult.repeated(response(earlier.get(), false));
+            }
             throw new ConflictException(ErrorCode.COLLECTIONS_ALREADY_APPROVED,
-                    "Your collections for today have already been approved");
+                    "Your collections for " + dayName(day, now.toLocalDate()) + " have already been approved");
         }
 
         // Payments are applied on arrival (2026-11-23). Only a payment saved under the old
@@ -108,7 +116,13 @@ public class CollectorSubmissionService {
                     "Some of your payments are still being applied. Try again in a minute");
         }
 
-        List<Transaction> payments = transactionRepo.findUnsubmittedCollectorPayments(locked.getId());
+        List<Transaction> payments = transactionRepo.findUnsubmittedCollectorPaymentsMadeBetween(locked.getId(),
+                day.atStartOfDay(), day.plusDays(1).atStartOfDay());
+        // Today may be submitted empty (nothing collected); an earlier day only if something is waiting.
+        if (payments.isEmpty() && day.isBefore(now.toLocalDate())) {
+            throw new ConflictException(ErrorCode.NOTHING_TO_SUBMIT,
+                    "You have no payments from " + day.format(DAY) + " to submit");
+        }
         int completed = 0;
         int failed = 0;
         BigDecimal expected = BigDecimal.ZERO;
@@ -129,6 +143,7 @@ public class CollectorSubmissionService {
                 .branch(locked.getBranch())
                 .status(CollectorSubmissionStatus.SUBMITTED)
                 .submittedAt(now)
+                .collectionDate(day)
                 .paymentCount(completed)
                 .expectedAmount(expected)
                 .failedCount(failed)
@@ -162,31 +177,37 @@ public class CollectorSubmissionService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireCanRecord(Staff collector) {
         Staff locked = lockCollector(collector.getId());
-        if (submissionRepo.existsByCollector_IdAndStatus(locked.getId(), CollectorSubmissionStatus.SUBMITTED)) {
+        LocalDate today = LocalDate.now(clock);
+        if (submissionRepo.existsByCollector_IdAndCollectionDateAndStatus(locked.getId(), today,
+                CollectorSubmissionStatus.SUBMITTED)) {
             throw new ConflictException(ErrorCode.COLLECTIONS_SUBMITTED,
                     "You've submitted your collections for the day. No more payments can be recorded until they're approved");
         }
-        if (closedOn(locked.getId(), LocalDate.now(clock))) {
+        if (closedOn(locked.getId(), today)) {
             throw new ConflictException(ErrorCode.COLLECTIONS_APPROVED_RECORD_TOMORROW,
                     "Your collections for today have been approved. You can record again tomorrow");
         }
     }
 
     /**
-     * Owner decision 2026-11-23: a payment can arrive any time before its day is submitted. One
-     * the phone created before the collector's latest submission belongs to a day already handed
-     * in, so it's refused.
+     * Owner decisions 2026-11-23 and 2026-12-30: a payment can arrive any time before its day is
+     * submitted. One the phone made on a day already submitted can't be added to it, so it's refused.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requireCreatedAfterLastSubmission(Staff collector, LocalDateTime createdAt) {
-        submissionRepo.findFirstByCollector_IdOrderBySubmittedAtDesc(collector.getId())
-                .filter(last -> !createdAt.isAfter(last.getSubmittedAt()))
-                .ifPresent(last -> {
-                    throw new ConflictException(ErrorCode.PAYMENT_BEFORE_SUBMISSION,
-                            "This payment was recorded before your submission of "
-                            + last.getSubmittedAt().format(DATE_TIME) + " and can't be added to it now. "
-                            + "See the office");
-                });
+    public void requireDayNotSubmitted(Staff collector, LocalDateTime createdAt) {
+        LocalDate day = createdAt.toLocalDate();
+        if (submissionRepo.existsByCollector_IdAndCollectionDate(collector.getId(), day)) {
+            throw new ConflictException(ErrorCode.PAYMENT_BEFORE_SUBMISSION,
+                    "This payment was recorded on " + day.format(DAY) + ", which you've already submitted, "
+                    + "and can't be added to it now. See the office");
+        }
+    }
+
+    /** The collector's days with payments not yet submitted, oldest first (owner, 2026-12-30). */
+    @Transactional(readOnly = true)
+    public List<UnsubmittedCollectionResponse> ownUnsubmittedCollections(Staff collector) {
+        return transactionRepo.unsubmittedCollectionsOf(collector.getId()).stream()
+                .map(UnsubmittedCollectionResponse::fromRow).toList();
     }
 
     /** True once the collector's submission made today has been approved: they stay signed out until tomorrow. */
@@ -196,6 +217,29 @@ public class CollectorSubmissionService {
     }
 
     // --- office side --------------------------------------------------------------------
+
+    /**
+     * Every collector's days with payments not yet submitted, for the office to chase (owner,
+     * 2026-12-30). Managers see every branch or the one they pick; agents only their own.
+     */
+    @Transactional(readOnly = true)
+    public List<UnsubmittedCollectionResponse> unsubmittedCollections(UUID branchId, Staff viewer, boolean viewerIsManager) {
+        List<Object[]> rows;
+        if (viewerIsManager) {
+            rows = branchId == null ? transactionRepo.unsubmittedCollections()
+                    : transactionRepo.unsubmittedCollectionsInBranch(branchId);
+        } else {
+            if (viewer.getBranch() == null) {
+                throw new ForbiddenException(ErrorCode.NO_BRANCH_ASSIGNED, "You are not assigned to a branch");
+            }
+            if (branchId != null && !branchId.equals(viewer.getBranch().getId())) {
+                throw new ForbiddenException(ErrorCode.OTHER_BRANCH_NOT_ALLOWED,
+                        "You can only see your own branch's collectors");
+            }
+            rows = transactionRepo.unsubmittedCollectionsInBranch(viewer.getBranch().getId());
+        }
+        return rows.stream().map(UnsubmittedCollectionResponse::fromRow).toList();
+    }
 
     /** Administrators see every branch; agents only their own branch's collectors. Default: waiting ones. */
     @Transactional(readOnly = true)
@@ -285,8 +329,11 @@ public class CollectorSubmissionService {
         submission.setApprovedBy(approverRef);
         submission.setApprovedAt(now);
 
-        // Owner decision 2026-11-15: approval signs the collector out on every device.
-        sessionService.endAllSessions(submission.getCollector().getId(), SessionEndReason.DAILY_APPROVAL);
+        // Owner decisions 2026-11-15 and 2026-12-30: approving today's day signs the collector out on
+        // every device until tomorrow; approving an earlier, missed day doesn't stop today's work.
+        if (submission.getCollectionDate().equals(now.toLocalDate())) {
+            sessionService.endAllSessions(submission.getCollector().getId(), SessionEndReason.DAILY_APPROVAL);
+        }
         return response(submission, true);
     }
 
@@ -298,8 +345,12 @@ public class CollectorSubmissionService {
     }
 
     private boolean closedOn(UUID collectorId, LocalDate day) {
-        return submissionRepo.existsByCollector_IdAndStatusAndSubmittedAtGreaterThanEqualAndSubmittedAtLessThan(
-                collectorId, CollectorSubmissionStatus.APPROVED, day.atStartOfDay(), day.plusDays(1).atStartOfDay());
+        return submissionRepo.existsByCollector_IdAndCollectionDateAndStatus(collectorId, day,
+                CollectorSubmissionStatus.APPROVED);
+    }
+
+    private static String dayName(LocalDate day, LocalDate today) {
+        return day.equals(today) ? "today" : day.format(DAY);
     }
 
     // Agents approve only their own branch's collectors (desktop spec 5.3); administrators any branch.

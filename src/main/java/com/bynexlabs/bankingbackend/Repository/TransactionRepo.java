@@ -50,6 +50,46 @@ public interface TransactionRepo extends JpaRepository<Transaction, UUID> {
             """)
     List<Transaction> findUnsubmittedCollectorPayments(@Param("collectorId") UUID collectorId);
 
+    /** The same, made (by the phone's clock) on one day: what a submission of that day covers. */
+    @Query("""
+            select t from Transaction t
+            where t.initiatedBy.id = :collectorId and t.channel = com.bynexlabs.bankingbackend.constant.TransactionChannel.COLLECTOR
+              and t.collectorSubmission is null and t.status <> com.bynexlabs.bankingbackend.constant.TransactionStatus.PENDING
+              and t.createdAt >= :from and t.createdAt < :to
+            order by t.createdAt
+            """)
+    List<Transaction> findUnsubmittedCollectorPaymentsMadeBetween(@Param("collectorId") UUID collectorId,
+                                                                  @Param("from") LocalDateTime from,
+                                                                  @Param("to") LocalDateTime to);
+
+    // Collectors' unsubmitted payments by collector and day (owner, 2026-12-30). Managers' and
+    // agents' mobile payments are office cash and never submitted, so only COLLECTOR staff count.
+    // Columns, in UnsubmittedCollectionResponse.fromRow's order: staff ID, first and last name,
+    // branch ID and name, day, completed count and amount, failed count and amount.
+    String UNSUBMITTED_COLLECTIONS = """
+            select s.staff_id, s.first_name, s.last_name, b.id, b.name, cast(t.created_at as date) as day,
+                   count(*) filter (where t.status = 'COMPLETED'),
+                   coalesce(sum(t.amount) filter (where t.status = 'COMPLETED'), 0),
+                   count(*) filter (where t.status = 'FAILED'),
+                   coalesce(sum(t.amount) filter (where t.status = 'FAILED'), 0)
+            from transaction t
+            join staffs s on s.id = t.initiated_by
+            join branch_table b on b.id = s.branch
+            where t.channel = 'COLLECTOR' and t.collector_submission_id is null and t.status <> 'PENDING'
+              and exists (select 1 from staff_roles r where r.staff_id = s.id and r.role = 'COLLECTOR')
+            """;
+
+    String BY_COLLECTOR_AND_DAY = " group by s.staff_id, s.first_name, s.last_name, b.id, b.name, day order by day, s.staff_id";
+
+    @Query(value = UNSUBMITTED_COLLECTIONS + " and s.id = :collectorId" + BY_COLLECTOR_AND_DAY, nativeQuery = true)
+    List<Object[]> unsubmittedCollectionsOf(@Param("collectorId") UUID collectorId);
+
+    @Query(value = UNSUBMITTED_COLLECTIONS + " and s.branch = :branchId" + BY_COLLECTOR_AND_DAY, nativeQuery = true)
+    List<Object[]> unsubmittedCollectionsInBranch(@Param("branchId") UUID branchId);
+
+    @Query(value = UNSUBMITTED_COLLECTIONS + BY_COLLECTOR_AND_DAY, nativeQuery = true)
+    List<Object[]> unsubmittedCollections();
+
     /** A collector's payments still PENDING (saved under the old 10-minute window), oldest first. */
     @Query("""
             select t from Transaction t
